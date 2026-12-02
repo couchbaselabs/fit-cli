@@ -516,10 +516,7 @@ const FAILED = (extra: Partial<SetupDeclarativeClusterResult> = {}): SetupDeclar
  * Turn a cbdinocluster connection string into a {@link SelectedCluster}, using
  * the default self-managed credentials (what a freshly allocated cluster uses).
  * Returns undefined and explains if the connection string isn't one we can use.
- *
- * Pass `capellaEnvironment` for a cluster cbdinocluster's cloud deployer created: it
- * decides production vs internal Capella, as the hostname alone can't — non-prod
- * Capella environments also hand out `*.cloud.couchbase.com` hostnames.
+ * `capellaEnvironment`, if given, decides production vs internal Capella instead of the hostname.
  */
 export function buildSelectedClusterFromConnstr(connectionString: string, capellaEnvironment?: string): SelectedCluster | undefined {
   const classification = classifyConnectionString(connectionString);
@@ -541,8 +538,7 @@ export function buildSelectedClusterFromConnstr(connectionString: string, capell
     flavour,
     credentials: isCapella ? { ...CAPELLA_DEFAULT_CREDENTIALS } : { ...DEFAULT_CREDENTIALS },
     // A cbdino couchbases:// cluster uses a self-signed cert; trust it insecurely.
-    // Production Capella needs no certificate — it's trusted by the SDK's built-in
-    // CA — but {} (not null) so the REST client still knows to use TLS.
+    // Production Capella: {} (TLS, SDK's built-in CA), not null, which disables TLS for REST too.
     tls: flavour === "production-capella"
       ? {}
       : classification.scheme === "couchbases" ? { insecure: true } : null,
@@ -575,10 +571,7 @@ async function connstrFor(
   return connectionString;
 }
 
-/**
- * Fetch an internal Capella cluster's CA certificate via `cbdinocluster certificates
- * get-ca <id>`. Returns undefined (after explaining) if it couldn't be fetched.
- */
+/** Fetch an internal Capella cluster's CA certificate, or undefined (after explaining) if that fails. */
 async function internalCapellaCaCert(
   cbdinocluster: string,
   id: string,
@@ -639,7 +632,6 @@ async function selectedClusterFor(
   privateEndpoint = false,
   privateConnectionString?: string,
   cngTls: CngTls = { insecure: true },
-  /** The Capella environment, for a cloud-deployed cluster; undefined otherwise. */
   capellaEnvironment?: string,
 ): Promise<SelectedCluster | undefined> {
   // CAO/OpenShift clusters: build connstrs from the parsed route hostnames
@@ -676,8 +668,7 @@ async function selectedClusterFor(
   if (!builtCluster) {
     return undefined;
   }
-  // Fetch the cert rather than falling back to insecure on failure — a silent
-  // fallback would stop this from ever verifying the connection at all.
+  // No fallback to insecure: that would silently stop verifying the connection.
   if (builtCluster.flavour === "internal-capella" && builtCluster.scheme === "couchbases") {
     const cert = await internalCapellaCaCert(cbdinocluster, id, execution);
     if (!cert) {

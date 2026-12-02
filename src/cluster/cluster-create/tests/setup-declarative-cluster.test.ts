@@ -66,14 +66,10 @@ test("dockerNetworkFromInitArgs reads --docker-network in both forms", () => {
   assert.equal(dockerNetworkFromInitArgs("--auto --disable-k8s"), undefined);
 });
 
-// This is the pre-cert-fetch default `selectedClusterFor` starts from — it has no
-// execution context to call cbdinocluster, so internal-capella still defaults to
-// insecure here; see the setupDeclarativeCluster tests below for the actual cert fetch.
+// Internal Capella is still insecure here; the cert is fetched later (see setupDeclarativeCluster tests).
 test("buildSelectedClusterFromConnstr trusts production Capella's built-in CA instead of connecting insecurely", () => {
   const production = buildSelectedClusterFromConnstr("couchbases://cb.abc123.cloud.couchbase.com");
   assert.equal(production?.flavour, "production-capella");
-  // {} not null — null means no TLS at all, which makes the test-driver's REST
-  // client use http:// instead of https:// against Capella's TLS-only REST port.
   assert.deepEqual(production?.tls, {});
 
   const internal = buildSelectedClusterFromConnstr("couchbases://cb.abc123.nonprod-project-avengers.com");
@@ -86,8 +82,6 @@ test("buildSelectedClusterFromConnstr trusts production Capella's built-in CA in
 });
 
 test("buildSelectedClusterFromConnstr takes the Capella environment over the hostname", () => {
-  // Dev Capella hands out *.cloud.couchbase.com hostnames too, so the hostname alone
-  // would wrongly treat it as production.
   const dev = buildSelectedClusterFromConnstr("couchbases://cb.abc123.cloud.couchbase.com", "dev");
   assert.equal(dev?.flavour, "internal-capella");
   assert.deepEqual(dev?.credentials, buildSelectedClusterFromConnstr("couchbases://cb.abc123.cloud.couchbase.com")?.credentials);
