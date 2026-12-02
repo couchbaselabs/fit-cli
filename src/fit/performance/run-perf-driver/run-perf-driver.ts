@@ -238,6 +238,10 @@ export function buildPerfTestSuite(input: BuildPerfTestSuiteInput): PerfTestSuit
   }
   if (cluster.tls && "insecure" in cluster.tls) {
     clusterBlock.insecure = true;
+  } else if (cluster.tls && "cert" in cluster.tls) {
+    clusterBlock.cert = cluster.tls.cert;
+  } else if (cluster.tls && Object.keys(cluster.tls).length === 0) {
+    clusterBlock.use_tls = true;
   }
 
   const variables = {
