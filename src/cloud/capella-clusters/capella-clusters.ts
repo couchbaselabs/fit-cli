@@ -30,7 +30,7 @@ import {
   CBDINOCLUSTER_URL,
   DEFAULT_CAPELLA_ENV,
   resolveCapellaConfig,
-  resolveCbdinoclusterPath,
+  resolveCbdinoclusterPathWithSource,
   type ResolvedCapellaConfig,
 } from "../../fit/util/config.js";
 
@@ -183,14 +183,14 @@ function capellaInitEnv(capella: ResolvedCapellaConfig): Record<string, string> 
 
 /** The configured cbdinocluster, else one on the PATH. Throws when there is neither. */
 function resolveLocalCbdinocluster(): string {
-  const configured = resolveCbdinoclusterPath();
+  const configured = resolveCbdinoclusterPathWithSource();
   if (configured) {
-    console.log(`→ capella-clusters: using cbdinocluster from your fit-cli config: ${configured}`);
-    return configured;
+    console.log(`→ capella-clusters: using cbdinocluster at ${configured.path} (from ${configured.source})`);
+    return configured.path;
   }
   const onPath = findOnPath(CBDINOCLUSTER);
   if (onPath) {
-    console.log(`→ capella-clusters: using cbdinocluster from your PATH: ${onPath}`);
+    console.log(`→ capella-clusters: using cbdinocluster at ${onPath} (from PATH)`);
     return onPath;
   }
   throw new Error(
