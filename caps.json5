@@ -285,6 +285,16 @@
       number: 52,
       jira: "CBD-6969",
       description: "The SDK reports a role's scope or collection of \"*\" (which the server returns for roles that apply to all scopes or collections) as \"*\", rather than resetting it to not present as SDK-RFC 54 requires. Only declare this if the SDK deviates from the RFC.",
+    },
+    SDK_SUBDOC_INCREASED_MAX_PATHS: {
+      number: 55,
+      jira: "",
+      description: "The SDK does not perform any client-side validation of the number of specs in a LookupIn or MutateIn operation. It therefore supports having more than 16 specs, depending on the server's subdoc_multi_max_paths setting.",
+    },
+    SDK_TRACKS_BUCKET_INCARNATION: {
+      number: 56,
+      jira: "",
+      description: "The SDK keeps cached collection IDs separate for each incarnation of a bucket, so after a bucket is dropped and recreated with the same name, KV operations don't use collection IDs from the old bucket.",
     }
   },
   transactions: {
