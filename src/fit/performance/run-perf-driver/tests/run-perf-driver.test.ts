@@ -16,6 +16,7 @@ import {
   restHostname,
 } from "../run-perf-driver.js";
 import { PERF_WORKLOADS, perfWorkloadByValue } from "../perf-workloads.js";
+import { buildClusterConfig } from "../../run-perf-engine/run-perf-engine.js";
 import { writePerfSkipMarker } from "../../run-perf-engine/write-perf-bundle.js";
 import type { SelectedCluster } from "../../../../cluster/cluster-select/cluster-select.js";
 import type { PerformanceSection } from "../../../shared/definition/types.js";
@@ -182,6 +183,17 @@ test("restHostname reduces a connection string's hosts to one management endpoin
 test("marks an insecure-TLS cluster so the driver skips verification", () => {
   const built = suite({ cluster: { ...cluster, scheme: "couchbases", tls: { insecure: true } } });
   assert.equal(built.connections.cluster.insecure, true);
+});
+
+test("passes a cluster's TLS through to the performer's cluster config", () => {
+  const tlsOf = (tls: SelectedCluster["tls"]) => {
+    const config = buildClusterConfig(suite({ cluster: { ...cluster, scheme: "couchbases", tls } }), "run-uuid");
+    return { useTls: config.useTls, insecure: config.insecure, cert: config.cert };
+  };
+  assert.deepEqual(tlsOf({ insecure: true }), { useTls: true, insecure: true, cert: undefined });
+  assert.deepEqual(tlsOf({ cert: "PEM" }), { useTls: true, insecure: undefined, cert: "PEM" });
+  assert.deepEqual(tlsOf({}), { useTls: true, insecure: undefined, cert: undefined });
+  assert.deepEqual(tlsOf(null), { useTls: false, insecure: undefined, cert: undefined });
 });
 
 test("impl records the SDK's display name, which is what perf stores as the language", () => {

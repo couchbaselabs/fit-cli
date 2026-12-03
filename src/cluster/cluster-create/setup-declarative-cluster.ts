@@ -24,7 +24,7 @@ import { ensureRunDir } from "../../util/non-fit/replay.js";
 import { posixQuote } from "../../util/non-fit/remote-target.js";
 import { findOnPath } from "../../util/non-fit/which.js";
 import { CAPELLA_DEFAULT_CREDENTIALS, DEFAULT_CREDENTIALS } from "../cluster-select/ask-credentials.js";
-import { classifyConnectionString } from "../cluster-select/classify-connection-string.js";
+import { classifyConnectionString, type ClusterFlavour } from "../cluster-select/classify-connection-string.js";
 import type { CngTls, SelectedCluster } from "../cluster-select/cluster-select.js";
 import { parseClusterIds, type CbdinoCluster } from "../cluster-select/parse-cluster-ids.js";
 import { parseConnstr } from "../cluster-select/parse-connstr.js";
@@ -525,8 +525,9 @@ const FAILED = (extra: Partial<SetupDeclarativeClusterResult> = {}): SetupDeclar
  * Turn a cbdinocluster connection string into a {@link SelectedCluster}, using
  * the default self-managed credentials (what a freshly allocated cluster uses).
  * Returns undefined and explains if the connection string isn't one we can use.
+ * `capellaEnvironment`, if given, decides production vs internal Capella instead of the hostname.
  */
-export function buildSelectedClusterFromConnstr(connectionString: string): SelectedCluster | undefined {
+export function buildSelectedClusterFromConnstr(connectionString: string, capellaEnvironment?: string): SelectedCluster | undefined {
   const classification = classifyConnectionString(connectionString);
   if (classification.kind !== "supported") {
     console.error(
@@ -535,14 +536,21 @@ export function buildSelectedClusterFromConnstr(connectionString: string): Selec
     );
     return undefined;
   }
-  const isCapella = classification.flavour === "internal-capella" || classification.flavour === "production-capella";
+  const flavour: ClusterFlavour =
+    capellaEnvironment === undefined
+      ? classification.flavour
+      : capellaEnvironment === "prod" ? "production-capella" : "internal-capella";
+  const isCapella = flavour === "internal-capella" || flavour === "production-capella";
   return {
     scheme: classification.scheme,
     defaultHostname: classification.defaultHostname,
-    flavour: classification.flavour,
+    flavour,
     credentials: isCapella ? { ...CAPELLA_DEFAULT_CREDENTIALS } : { ...DEFAULT_CREDENTIALS },
     // A cbdino couchbases:// cluster uses a self-signed cert; trust it insecurely.
-    tls: classification.scheme === "couchbases" ? { insecure: true } : null,
+    // Production Capella: {} (TLS, SDK's built-in CA), not null, which disables TLS for REST too.
+    tls: flavour === "production-capella"
+      ? {}
+      : classification.scheme === "couchbases" ? { insecure: true } : null,
   };
 }
 
@@ -570,6 +578,26 @@ async function connstrFor(
     return null;
   }
   return connectionString;
+}
+
+/** Fetch an internal Capella cluster's CA certificate, or undefined (after explaining) if that fails. */
+async function internalCapellaCaCert(
+  cbdinocluster: string,
+  id: string,
+  execution: ClusterCommandExecutor,
+): Promise<string | undefined> {
+  let cert: string;
+  try {
+    cert = (await execution.capture(cbdinocluster, ["certificates", "get-ca", id])).trim();
+  } catch (err) {
+    console.error(`✗ setup-cluster: couldn't fetch the CA certificate for ${id}: ${(err as Error).message}`);
+    return undefined;
+  }
+  if (!cert) {
+    console.error(`✗ setup-cluster: cbdinocluster returned an empty CA certificate for ${id}.`);
+    return undefined;
+  }
+  return cert;
 }
 
 /**
@@ -613,6 +641,7 @@ async function selectedClusterFor(
   privateEndpoint = false,
   privateConnectionString?: string,
   cngTls: CngTls = { insecure: true },
+  capellaEnvironment?: string,
 ): Promise<SelectedCluster | undefined> {
   // CAO/OpenShift clusters: build connstrs from the parsed route hostnames
   // instead of calling `cbdinocluster connstr` (which returns "no endpoint available").
@@ -644,9 +673,17 @@ async function selectedClusterFor(
     return undefined;
   }
   console.log(`→ setup-cluster: cluster ${id} is at ${connectionString}`);
-  const builtCluster = buildSelectedClusterFromConnstr(connectionString);
+  let builtCluster = buildSelectedClusterFromConnstr(connectionString, capellaEnvironment);
   if (!builtCluster) {
     return undefined;
+  }
+  // No fallback to insecure: that would silently stop verifying the connection.
+  if (builtCluster.flavour === "internal-capella" && builtCluster.scheme === "couchbases") {
+    const cert = await internalCapellaCaCert(cbdinocluster, id, execution);
+    if (!cert) {
+      return undefined;
+    }
+    builtCluster = { ...builtCluster, tls: { cert } };
   }
   // Tag PrivateLink connections so build-fit-configuration knows not to rely on
   // Capella's public-DNS SRV record (the private DNS hostname has no SRV record).
@@ -1120,6 +1157,7 @@ async function allocate(
     deployer === "cloud" && privateEndpoint,
     privateEndpointResult?.connectionString,
     cngTls,
+    deployer === "cloud" ? (capellaEnvironment ?? DEFAULT_CAPELLA_ENV) : undefined,
   );
 
   if (cng && allocated.caoHosts) {
@@ -1292,6 +1330,7 @@ export async function setupDeclarativeCluster(plan: {
       reusedPrivateEndpoint,
       privateConnectionString,
       cngTls,
+      plan.deployer === "cloud" ? (plan.capellaEnvironment ?? DEFAULT_CAPELLA_ENV) : undefined,
     );
     if (cluster && plan.deployer === "cloud" && plan.config?.columnar) {
       cluster = { ...cluster, capellaAnalytics: true };
