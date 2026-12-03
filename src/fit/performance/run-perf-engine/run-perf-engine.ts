@@ -130,7 +130,7 @@ export function buildObservabilityConfig(otlpGrpc: string, runUuid: string): Ret
 }
 
 /** The cluster config every connection to the performer is created with. */
-function buildClusterConfig(testSuite: PerfTestSuite, runUuid: string): ReturnType<typeof create<typeof ClusterConfigSchema>> {
+export function buildClusterConfig(testSuite: PerfTestSuite, runUuid: string): ReturnType<typeof create<typeof ClusterConfigSchema>> {
   const cluster = testSuite.connections.cluster;
   if (cluster.cert_path !== undefined) {
     throw new Error(
@@ -159,6 +159,11 @@ function buildClusterConfig(testSuite: PerfTestSuite, runUuid: string): ReturnTy
   if (cluster.insecure === true) {
     config.useTls = true;
     config.insecure = true;
+  } else if (typeof cluster.cert === "string") {
+    config.useTls = true;
+    config.cert = cluster.cert;
+  } else if (cluster.use_tls === true) {
+    config.useTls = true;
   }
 
   return config;
