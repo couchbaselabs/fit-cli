@@ -1289,16 +1289,31 @@ export async function runSituationalTests(
     await execution.removeTree(driverResultsDir);
   }
 
+  const debugLinks: DebugLinkContext = {
+    ...environmentDebugLinkContext(),
+    ...(dependencies.capellaEnvironment ? { capellaEnvironment: dependencies.capellaEnvironment } : {}),
+  };
   const testSelection = expandSituationalPresets(run.testSelection, run.cng);
-  const testRun = await runTestDriver(
-    execution,
-    testSelection,
-    run.path,
-    fitConfig.path,
-    run.extraMavenArgs,
-    DEFAULT_TEST_DRIVER_MODULE,
-    true,
-  );
+  let testRun: TestRunResult;
+  try {
+    testRun = await runTestDriver(
+      execution,
+      testSelection,
+      run.path,
+      fitConfig.path,
+      run.extraMavenArgs,
+      DEFAULT_TEST_DRIVER_MODULE,
+      true,
+    );
+  } catch (err) {
+    // The driver can die (e.g. a System.exit) after earlier tests already wrote server
+    // and CNG logs under results/. The box is torn down after this, so collect them now,
+    // then rethrow the original failure untouched.
+    if (execution.fitPerformerDir) {
+      await collectResultsAfterDriverFailure(execution, driverResultsDir, runRunDir(run.path), situationalRunId, debugLinks);
+    }
+    throw err;
+  }
   artifacts.push(...testRun.artifacts);
   const pathLabel = formatRunLabel(
     run.path,
@@ -1321,10 +1336,7 @@ export async function runSituationalTests(
     const uploadOutput = await uploadCollectedResults(execution, driverResultsDir, runRunDir(run.path), situationalRunId, uploadSituationalResults, {
       resultsUpload: dependencies.resultsUpload ?? false,
       // CNG runs have no Capella cluster, so the driver records no Capella id and no links get built.
-      debugLinks: {
-        ...environmentDebugLinkContext(),
-        ...(dependencies.capellaEnvironment ? { capellaEnvironment: dependencies.capellaEnvironment } : {}),
-      },
+      debugLinks,
     });
     details.push(...uploadOutput.details);
     artifacts.push(...uploadOutput.artifacts);
@@ -1418,6 +1430,52 @@ export function formatNegativeScoresMessage(negatives: readonly NegativeSituatio
   return `Situational run scored below zero, though its tests passed:\n${lines.join("\n")}`;
 }
 
+/** Why {@link collectResultsAfterDriverFailure} never publishes what it collects. */
+export const DRIVER_FAILED_SKIP_REASON = "the test-driver failed before finishing, so the results may be partial";
+
+/**
+ * Crash-path counterpart of the normal post-run collection: when runTestDriver throws
+ * (e.g. the driver JVM died and left no JUnit reports), pull whatever the driver had
+ * already written under results/ — server logs, CNG logs, cbcollects, earlier tests'
+ * result files — into this run's artifact dir before the instance goes away.
+ *
+ * Never publishes: a crashed run's results may be partial (the test in flight never
+ * finished or scored), so they shouldn't become datapoints. The kept copy can still be
+ * uploaded by hand. Never throws either, so a collection failure can't hide the
+ * driver's own error, which the caller rethrows.
+ */
+export async function collectResultsAfterDriverFailure(
+  execution: ResultsCollector,
+  driverResultsDir: string,
+  localRunDir: string,
+  situationalRunId: string,
+  debugLinks?: DebugLinkContext,
+): Promise<RunOutput> {
+  try {
+    // The driver may have failed before writing anything (or before it even started).
+    // Check here, so uploadCollectedResults' "checkout predates" warning doesn't mislead.
+    if (!(await execution.pathExists(driverResultsDir))) {
+      return { artifacts: [], details: [] };
+    }
+    console.log(`\nThe test-driver failed; collecting the result files it had already written under ${driverResultsDir}.`);
+    const output = await uploadCollectedResults(execution, driverResultsDir, localRunDir, situationalRunId, uploadSituationalResults, {
+      resultsUpload: false,
+      skipReason: DRIVER_FAILED_SKIP_REASON,
+      ...(debugLinks ? { debugLinks } : {}),
+    });
+    console.log(
+      `  To publish them anyway: bun src/fit/situational/upload-results/upload-results.ts ${join(localRunDir, SITUATIONAL_RESULTS_DIR_NAME)} --situational-run-id ${situationalRunId}`,
+    );
+    return output;
+  } catch (err) {
+    fitCliError(
+      `\nCollecting the result files after the test-driver failed also failed: ${(err as Error).message}\n` +
+        `  Files: ${join(localRunDir, "results.tar")} if it was collected, else on the box under ${driverResultsDir} (lost once the box is torn down).`,
+    );
+    return { artifacts: [], details: [] };
+  }
+}
+
 /** The execution-context methods uploadCollectedResults needs. */
 export type ResultsCollector = Pick<
   FitExecutionContext,
@@ -1445,9 +1503,14 @@ export async function uploadCollectedResults(
   localRunDir: string,
   situationalRunId: string,
   upload: typeof uploadSituationalResults = uploadSituationalResults,
-  opts: { resultsUpload?: boolean; debugLinks?: DebugLinkContext } = {},
+  opts: {
+    resultsUpload?: boolean;
+    debugLinks?: DebugLinkContext;
+    /** Keep the files rather than publish them, whatever resultsUpload says, for this reason. */
+    skipReason?: string;
+  } = {},
 ): Promise<RunOutput> {
-  const skipReason = resultsUploadSkipReason(opts.resultsUpload ?? false);
+  const skipReason = opts.skipReason ?? resultsUploadSkipReason(opts.resultsUpload ?? false);
   const addDebugLinks = (dir: string): void => {
     if (opts.debugLinks) addDebugLinksToResults(dir, opts.debugLinks);
   };
