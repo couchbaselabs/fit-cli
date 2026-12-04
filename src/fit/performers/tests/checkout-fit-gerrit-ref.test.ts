@@ -54,8 +54,9 @@ test("resolveGerritSshKey prefers FIT_GERRIT_KEY then GERRIT_SSH_KEY", () => {
   assert.equal(resolveGerritSshKey({ env: { FIT_GERRIT_KEY: "  /trimmed  " } }), "/trimmed");
 });
 
-test("resolveGerritSshKey returns undefined when no env var and no default keys exist", () => {
-  assert.equal(resolveGerritSshKey({ env: { HOME: "/nonexistent-home-for-test" } }), undefined);
+test("resolveGerritSshKey never falls back to the user's ~/.ssh keys", () => {
+  assert.equal(resolveGerritSshKey({ env: {} }), undefined);
+  assert.equal(resolveGerritSshKey({ env: { FIT_GERRIT_KEY: " ", GERRIT_SSH_KEY: "" } }), undefined);
 });
 
 test("gerritSshCommand includes key path and disables host-key checking", () => {
