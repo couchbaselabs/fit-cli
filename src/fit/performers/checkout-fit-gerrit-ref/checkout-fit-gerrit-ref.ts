@@ -116,14 +116,6 @@ export async function checkoutFitGerritRef(
     return false;
   }
 
-  let gerritUser: string;
-  try {
-    gerritUser = await requireGerritUser();
-  } catch (err) {
-    fitCliError((err as Error).message);
-    return false;
-  }
-
   let status: string;
   try {
     status = await execution.capture("git", ["status", "--porcelain", "--untracked-files=no"], execution.fitPerformerDir);
@@ -141,8 +133,20 @@ export async function checkoutFitGerritRef(
     return false;
   }
 
+  // The key and username must belong to the same Gerrit account, so when the
+  // context supplies a user (the shared AWS key on remote) it wins.
+  let sshKeyPath: string | undefined;
+  let gerritUser: string;
+  try {
+    const auth = await execution.gerritSshAuth();
+    sshKeyPath = auth.keyPath;
+    gerritUser = auth.user ?? (await requireGerritUser());
+  } catch (err) {
+    fitCliError((err as Error).message);
+    return false;
+  }
+
   const fetchArgs = fitPerformerGerritFetchArgs(trimmedRef, gerritUser);
-  const sshKeyPath = execution.gerritSshKeyPath;
 
   try {
     if (sshKeyPath) {
@@ -159,7 +163,7 @@ export async function checkoutFitGerritRef(
       try {
         await execution.runHiddenUntilFailure("sh", [
           "-c",
-          `mkdir -p ~/.ssh && chmod 700 ~/.ssh && ssh-keyscan -p ${FIT_GERRIT_PORT} ${FIT_GERRIT_HOST} >> ~/.ssh/known_hosts`,
+          `mkdir -p -m 700 ~/.ssh && { ssh-keygen -F '[${FIT_GERRIT_HOST}]:${FIT_GERRIT_PORT}' >/dev/null 2>&1 || ssh-keyscan -p ${FIT_GERRIT_PORT} ${FIT_GERRIT_HOST} >> ~/.ssh/known_hosts; }`,
         ]);
       } catch (err) {
         console.warn(`Warning: could not pre-seed known_hosts for ${FIT_GERRIT_HOST}: ${(err as Error).message}`);
@@ -179,7 +183,7 @@ export async function checkoutFitGerritRef(
     if (!sshKeyPath) {
       hints.push(
         execution.kind === "remote"
-          ? "Set FIT_GERRIT_KEY to a private key registered with Gerrit, or GERRIT_SSH_KEY."
+          ? "Remote instances use the shared Gerrit key from the fit-cli/gerrit/ssh-key AWS secret (field sshPrivateKey), which is somehow missing or empty; ask #the-fit-stop for help."
           : "Set FIT_GERRIT_KEY or GERRIT_SSH_KEY, or ensure your SSH agent has a key registered with Gerrit.",
       );
     }

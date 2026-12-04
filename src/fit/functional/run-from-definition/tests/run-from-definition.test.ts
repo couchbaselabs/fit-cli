@@ -145,6 +145,7 @@ function fitExecutionContext(): FitExecutionContext {
     dockerCommand: "docker",
     artifacts: [],
     details: [],
+    gerritSshAuth: () => Promise.resolve({}),
     ensureWorkspace: () => Promise.resolve(true),
     run: () => Promise.resolve(),
     capture: () => Promise.resolve(""),

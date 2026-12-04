@@ -25,15 +25,13 @@ import { GHCR_REGISTRY } from "../fit/performers/util/performer-image.js";
 import {
   configureRemoteGitCredentials,
   ensureRemoteRepos,
-  remoteGerritSshKeyPath,
-  stageGerritSshKey,
 } from "../fit/shared/util/remote-fit-run.js";
 import { uploadRemoteAwsCredentials } from "../fit/shared/util/remote-aws-creds.js";
 import {
   remoteAptCleanupCommand,
   remoteAptGetCommand,
   remoteAptWaitCommand,
-  resolveGerritKeyWithAwsFallback,
+  stageGerritSshKeyFromAws,
 } from "../fit/shared/util/remote-fit-execution-context.js";
 import {
   checkoutFetchHeadArgs,
@@ -226,17 +224,14 @@ async function main(): Promise<void> {
 
     if (transactionsFitPerformerRef) {
       console.log(`\nChecking out transactions-fit-performer Gerrit ref ${transactionsFitPerformerRef}...`);
-      const gerritUser = await requireGerritUser();
-      const localGerritKey = await resolveGerritKeyWithAwsFallback();
-      if (!localGerritKey) {
+      const gerritAuth = await stageGerritSshKeyFromAws(target, REMOTE_ROOT_DIR);
+      if (!gerritAuth.keyPath) {
         throw new Error(
-          `--gerrit-ref was set but no Gerrit SSH key was found (checked gerrit.sshKey in config and the ` +
-            `fit-cli/gerrit/ssh-key AWS secret).`,
+          `--gerrit-ref was set but the fit-cli/gerrit/ssh-key AWS secret has no Gerrit SSH key (field sshPrivateKey).`,
         );
       }
-      await stageGerritSshKey(target, REMOTE_ROOT_DIR, localGerritKey);
-      const remoteGerritKeyPath = remoteGerritSshKeyPath(REMOTE_ROOT_DIR);
-      const sshCmd = gerritSshCommand(remoteGerritKeyPath);
+      const gerritUser = gerritAuth.user ?? (await requireGerritUser());
+      const sshCmd = gerritSshCommand(gerritAuth.keyPath);
       const fetchArgs = fitPerformerGerritFetchArgs(transactionsFitPerformerRef, gerritUser);
       const fitPerformerDir = repoPath(FIT_PERFORMER, REMOTE_ROOT_DIR);
       await target.runHiddenUntilFailure(
