@@ -25,6 +25,7 @@ import { AttributeSchema } from "../generated/observability.top_pb.js";
 import { ConfigSchema as ObservabilityConfigSchema, TracingConfigSchema } from "../generated/observability.config_pb.js";
 import { TransactionException } from "../generated/transactions.commands_pb.js";
 import type { Result } from "../generated/run.top_level_pb.js";
+import type { Exception } from "../generated/shared.exceptions_pb.js";
 import { connectPerformer, UNARY_CALL_OPTIONS, type PerformerClient } from "../../performers/util/performer-grpc.js";
 import {
   buildPerfRequest,
@@ -129,7 +130,7 @@ export function buildObservabilityConfig(otlpGrpc: string, runUuid: string): Ret
 }
 
 /** The cluster config every connection to the performer is created with. */
-function buildClusterConfig(testSuite: PerfTestSuite, runUuid: string): ReturnType<typeof create<typeof ClusterConfigSchema>> {
+export function buildClusterConfig(testSuite: PerfTestSuite, runUuid: string): ReturnType<typeof create<typeof ClusterConfigSchema>> {
   const cluster = testSuite.connections.cluster;
   if (cluster.cert_path !== undefined) {
     throw new Error(
@@ -158,9 +159,27 @@ function buildClusterConfig(testSuite: PerfTestSuite, runUuid: string): ReturnTy
   if (cluster.insecure === true) {
     config.useTls = true;
     config.insecure = true;
+  } else if (typeof cluster.cert === "string") {
+    config.useTls = true;
+    config.cert = cluster.cert;
+  } else if (cluster.use_tls === true) {
+    config.useTls = true;
   }
 
   return config;
+}
+
+function exceptionName(exception: Exception): string | undefined {
+  const ex = exception.exception;
+  switch (ex.case) {
+    case "couchbase":
+    case "other":
+      return ex.value.name;
+    case "special":
+      return ex.value.special.value?.name;
+    default:
+      return undefined;
+  }
 }
 
 /** Classify one result the way the Java `BucketsWriteThread` does. Returns undefined if it isn't an operation. */
@@ -177,8 +196,7 @@ export function classifyResult(result: Result): PerfSample | undefined {
       return { bucketSec, success: true, elapsedNanos };
     }
     if (sdk.result.case === "exception") {
-      const exception = sdk.result.value;
-      const name = exception.exception.case === "couchbase" ? exception.exception.value.name : exception.exception.value?.name;
+      const name = exceptionName(sdk.result.value);
       if (name === "IllegalArgumentException") {
         // The performer uses this to say the driver asked for something impossible. Continuing
         // would produce a bundle full of failures that looks like a cluster problem.

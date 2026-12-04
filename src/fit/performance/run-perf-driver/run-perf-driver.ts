@@ -238,6 +238,10 @@ export function buildPerfTestSuite(input: BuildPerfTestSuiteInput): PerfTestSuit
   }
   if (cluster.tls && "insecure" in cluster.tls) {
     clusterBlock.insecure = true;
+  } else if (cluster.tls && "cert" in cluster.tls) {
+    clusterBlock.cert = cluster.tls.cert;
+  } else if (cluster.tls && Object.keys(cluster.tls).length === 0) {
+    clusterBlock.use_tls = true;
   }
 
   const variables = {
@@ -266,7 +270,10 @@ export function buildPerfTestSuite(input: BuildPerfTestSuiteInput): PerfTestSuit
       },
     ],
     settings: {
-      variables: Object.entries(variables).map(([name, value]) => ({ name, value })),
+      // Tunables also reach the performer's clusterConnectionCreate; see mergeSettings.
+      variables: Object.entries(variables).map(([name, value]) =>
+        performance.tunables?.includes(name) ? { name, value, type: "tunable" as const } : { name, value },
+      ),
       ...(performance.driverVer !== undefined ? { driverVer: performance.driverVer } : {}),
       ...(performance.performerVer !== undefined ? { performerVer: performance.performerVer } : {}),
       ...(performance.grpc !== undefined ? { grpc: performance.grpc } : {}),

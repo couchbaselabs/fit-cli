@@ -2,6 +2,7 @@
  * The shape of a `fit` YAML definition file.
  */
 import type { PortInUsePolicy } from "../../performers/util/performer-port.js";
+import type { PerformerLogLevel } from "../../performers/util/performer-log-level.js";
 import type { CapellaCloudProvider, CbdinoclusterDef } from "../../../cluster/cluster-create/build-cluster-def.js";
 import type { ClusterExistsPolicy } from "../../../cluster/cluster-create/cluster-exists-policy.js";
 import type { JsonValue, PieceData } from "../../../util/non-fit/config-pieces.js";
@@ -12,7 +13,7 @@ export const FIT_RUN_TYPES = ["functional", "situational", "analytics-functional
 
 export type FitRunType = (typeof FIT_RUN_TYPES)[number];
 export type FitConfigPiece = PieceData;
-export type ClusterTls = null | { insecure: true } | { certPath: string };
+export type ClusterTls = null | Record<string, never> | { insecure: true } | { certPath: string } | { cert: string };
 
 export interface ConnectionClusterSetup {
   connectionString: string;
@@ -178,6 +179,8 @@ export interface PerformerSetup {
   image: string;
   port?: number;
   onPortInUse?: PortInUsePolicy;
+  /** The performer's `LOG_LEVEL`. Defaults to `debug`. */
+  logLevel?: PerformerLogLevel;
 }
 
 /** Named test presets that expand to a set of test classes. */
@@ -387,6 +390,11 @@ export interface PerformanceSection {
    * `runs.params.vars`, so nothing is lost.
    */
   variables?: Record<string, string | number | boolean>;
+  /**
+   * Names from `variables` the driver also sends to the performer as SDK tunables,
+   * e.g. `concurrencyMechanism` for the Python performer. Doesn't change the datapoint identity.
+   */
+  tunables?: string[];
   /**
    * The "invalidate the world" levers. A run only compares against history with
    * the same values, so bump when a driver/performer change makes older numbers

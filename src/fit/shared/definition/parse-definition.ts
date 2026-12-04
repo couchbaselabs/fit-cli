@@ -10,6 +10,7 @@ import YAML from "yaml";
 import { isMain, runCli } from "../../../util/non-fit/cli.js";
 import { runScriptPrefix } from "../../../util/non-fit/fit-cli-log.js";
 import { PORT_IN_USE_POLICIES, type PortInUsePolicy } from "../../performers/util/performer-port.js";
+import { PERFORMER_LOG_LEVELS, type PerformerLogLevel } from "../../performers/util/performer-log-level.js";
 import {
   CLUSTER_EXISTS_POLICIES,
   type ClusterExistsPolicy,
@@ -146,8 +147,15 @@ function validateTls(value: unknown, path: string): ClusterTls {
     rejectUnknown(record, ["certPath"], path);
     return { certPath: record.certPath };
   }
+  if (isString(record.cert)) {
+    rejectUnknown(record, ["cert"], path);
+    return { cert: record.cert };
+  }
+  if (Object.keys(record).length === 0) {
+    return {};
+  }
   throw new InvalidDefinitionError(
-    `"${path}" must be null, { insecure: true }, or { certPath: <path> }; got ${JSON.stringify(value)}`,
+    `"${path}" must be null, {}, { insecure: true }, { certPath: <path> }, or { cert: <PEM string> }; got ${JSON.stringify(value)}`,
   );
 }
 
@@ -370,9 +378,20 @@ function isPortInUsePolicy(value: unknown): value is PortInUsePolicy {
   return isString(value) && (PORT_IN_USE_POLICIES as readonly string[]).includes(value);
 }
 
+function validatePerformerLogLevel(value: unknown, path: string): PerformerLogLevel {
+  const level = isString(value) ? value.toLowerCase() : undefined;
+  const match = PERFORMER_LOG_LEVELS.find((allowed) => allowed === level);
+  if (!match) {
+    throw new InvalidDefinitionError(
+      `"${path}" must be one of ${PERFORMER_LOG_LEVELS.join(", ")} when present; got ${JSON.stringify(value)}`,
+    );
+  }
+  return match;
+}
+
 function validatePerformer(value: unknown, path: string): PerformerSetup {
   const record = requireRecord(value, path);
-  rejectUnknown(record, ["image", "port", "onPortInUse", "sdk", "version"], path);
+  rejectUnknown(record, ["image", "port", "onPortInUse", "logLevel", "sdk", "version"], path);
   if (record.sdk !== undefined || record.version !== undefined) {
     throw new InvalidDefinitionError(
       `"${path}" no longer takes "sdk"/"version"; use a single "image" like java-fit-performer:main` +
@@ -395,6 +414,9 @@ function validatePerformer(value: unknown, path: string): PerformerSetup {
       );
     }
     performer.onPortInUse = record.onPortInUse;
+  }
+  if (record.logLevel !== undefined) {
+    performer.logLevel = validatePerformerLogLevel(record.logLevel, `${path}.logLevel`);
   }
   return performer;
 }
@@ -653,6 +675,23 @@ function validatePerformanceVariables(value: unknown, path: string): Record<stri
   return out;
 }
 
+/** Each tunable must name a variable, since the variable supplies its value. */
+function validatePerformanceTunables(
+  value: unknown,
+  variables: Record<string, string | number | boolean> | undefined,
+  path: string,
+): string[] {
+  if (!Array.isArray(value)) {
+    throw new InvalidDefinitionError(`"${path}" must be a list of variable names; got ${JSON.stringify(value)}`);
+  }
+  for (const name of value) {
+    if (!isString(name) || variables === undefined || !Object.hasOwn(variables, name)) {
+      throw new InvalidDefinitionError(`"${path}" entry ${JSON.stringify(name)} must name a key in the run's variables`);
+    }
+  }
+  return [...new Set(value as string[])];
+}
+
 function validateOptionalInt(record: Record<string, unknown>, key: string, path: string): number | undefined {
   const value = record[key];
   if (value === undefined) return undefined;
@@ -702,15 +741,18 @@ function validatePerformanceGrpc(value: unknown, path: string): PerformanceGrpcS
 
 function validatePerformanceSection(value: unknown, path: string): PerformanceSection {
   const record = requireRecord(value, path);
-  rejectUnknown(record, ["workload", "variables", "driverVer", "performerVer", "grpc", "cluster"], path);
+  rejectUnknown(record, ["workload", "variables", "tunables", "driverVer", "performerVer", "grpc", "cluster"], path);
   if (record.workload === undefined) {
     throw new InvalidDefinitionError(`Missing required field: ${path}.workload`);
   }
   const driverVer = validateOptionalInt(record, "driverVer", path);
   const performerVer = validateOptionalInt(record, "performerVer", path);
+  const variables = record.variables !== undefined ? validatePerformanceVariables(record.variables, `${path}.variables`) : undefined;
+  const tunables = record.tunables !== undefined ? validatePerformanceTunables(record.tunables, variables, `${path}.tunables`) : undefined;
   return {
     workload: validatePerformanceWorkload(record.workload, `${path}.workload`),
-    ...(record.variables !== undefined ? { variables: validatePerformanceVariables(record.variables, `${path}.variables`) } : {}),
+    ...(variables !== undefined ? { variables } : {}),
+    ...(tunables !== undefined ? { tunables } : {}),
     ...(driverVer !== undefined ? { driverVer } : {}),
     ...(performerVer !== undefined ? { performerVer } : {}),
     ...(record.grpc !== undefined ? { grpc: validatePerformanceGrpc(record.grpc, `${path}.grpc`) } : {}),

@@ -19,6 +19,8 @@
               performer: {
                 image: '{{PERFORMER_IMAGE}}',
                 onPortInUse: 'reuse',
+                // Debug SDK logging costs throughput, so perf runs log at info.
+                logLevel: 'info',
               },
               runs: [
                 // KV get.
@@ -27,8 +29,10 @@
                   performance: {
                     workload: '{{environments.perf.workloads.kvGet}}',
                     variables: '{{environments.perf.pooledVariables}}',
+                    tunables: '{{environments.perf.tunables}}',
                     driverVer: '{{environments.perf.driverVer}}',
                     performerVer: '{{environments.perf.performerVer}}',
+                    grpc: '{{environments.perf.grpc}}',
                   },
                 },
                 // KV replace.
@@ -37,8 +41,10 @@
                   performance: {
                     workload: '{{environments.perf.workloads.kvReplace}}',
                     variables: '{{environments.perf.pooledVariables}}',
+                    tunables: '{{environments.perf.tunables}}',
                     driverVer: '{{environments.perf.driverVer}}',
                     performerVer: '{{environments.perf.performerVer}}',
+                    grpc: '{{environments.perf.grpc}}',
                   },
                 },
                 // KV insert.
@@ -47,8 +53,10 @@
                   performance: {
                     workload: '{{environments.perf.workloads.kvInsert}}',
                     variables: '{{environments.perf.insertVariables}}',
+                    tunables: '{{environments.perf.tunables}}',
                     driverVer: '{{environments.perf.driverVer}}',
                     performerVer: '{{environments.perf.performerVer}}',
+                    grpc: '{{environments.perf.grpc}}',
                   },
                 },
                 // Transactions: replace + insert.
@@ -57,8 +65,10 @@
                   performance: {
                     workload: '{{environments.perf.workloads.txnWrite}}',
                     variables: '{{environments.perf.pooledVariables}}',
+                    tunables: '{{environments.perf.tunables}}',
                     driverVer: '{{environments.perf.driverVer}}',
                     performerVer: '{{environments.perf.performerVer}}',
+                    grpc: '{{environments.perf.grpc}}',
                   },
                 },
               ],

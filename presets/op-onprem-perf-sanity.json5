@@ -20,6 +20,8 @@
               performer: {
                 image: '{{PERFORMER_IMAGE}}',
                 onPortInUse: 'reuse',
+                // Debug SDK logging costs throughput, so perf runs log at info.
+                logLevel: 'info',
               },
               runs: [
                 {
@@ -45,6 +47,7 @@
                     },
                     driverVer: '{{environments.perf.driverVer}}',
                     performerVer: '{{environments.perf.performerVer}}',
+                    grpc: '{{environments.perf.grpc}}',
                   },
                 },
               ],

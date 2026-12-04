@@ -11,6 +11,7 @@ import {
   DEFAULT_PORT_IN_USE_POLICY,
   type PortInUsePolicy,
 } from "../../performers/util/performer-port.js";
+import type { PerformerLogLevel } from "../../performers/util/performer-log-level.js";
 import { type Sdk } from "../../../util/sdk/sdks.js";
 import { parsePerformerImage } from "../../performers/util/performer-image.js";
 import {
@@ -138,6 +139,7 @@ export interface ResolvedSessionPlan {
   performerPort: number;
   performerVersion?: string;
   onPortInUse: PortInUsePolicy;
+  performerLogLevel?: PerformerLogLevel;
   runs: ResolvedRun[];
 }
 
@@ -167,7 +169,7 @@ export interface ResolvedInstancePlan {
   /** Where to get the cbdinocluster binary. Absent means latest release. */
   cbdinoclusterSource?: CbdinoclusterSource;
   clusterlessSessions: ResolvedSessionPlan[];
-  /** Resolved Capella environment for this instance (instance.setup.capellaEnvironment → "prod"). */
+  /** Resolved Capella environment for this instance (instance.setup.capellaEnvironment → "dev"). */
   capellaEnvironment: string;
 }
 
@@ -181,6 +183,7 @@ export interface ResolvedExecutionRunCommon extends ResolvedRunCommon {
   performerPort: number;
   performerVersion?: string;
   onPortInUse: PortInUsePolicy;
+  performerLogLevel?: PerformerLogLevel;
 }
 
 export interface ResolvedFunctionalExecutionRun extends ResolvedExecutionRunCommon, ResolvedTestRunFields {
@@ -221,6 +224,7 @@ export interface ResolvedSessionGroup {
   performerPort: number;
   performerVersion?: string;
   onPortInUse: PortInUsePolicy;
+  performerLogLevel?: PerformerLogLevel;
   /** Session-level path (carries sessionIndex). */
   path: DefinitionRunPath;
   runs: ResolvedClusterBoundExecutionRun[];
@@ -428,7 +432,13 @@ function resolveFitConfigTls(value: unknown, path: string): SelectedCluster["tls
   if (typeof record.certPath === "string") {
     return { certPath: record.certPath };
   }
-  throw new Error(`${path} must be null, { insecure: true }, or { certPath: <path> }.`);
+  if (typeof record.cert === "string") {
+    return { cert: record.cert };
+  }
+  if (Object.keys(record).length === 0) {
+    return {};
+  }
+  throw new Error(`${path} must be null, {}, { insecure: true }, { certPath: <path> }, or { cert: <PEM string> }.`);
 }
 
 function resolveClusterConnectionRecord(clusterAccess: Record<string, unknown>, path: string): SelectedCluster {
@@ -586,6 +596,7 @@ export function resolveSession(
     performerPort: session.performer.port ?? DEFAULT_PERFORMER_PORT,
     performerVersion: tag,
     onPortInUse: session.performer.onPortInUse ?? DEFAULT_PORT_IN_USE_POLICY,
+    ...(session.performer.logLevel !== undefined ? { performerLogLevel: session.performer.logLevel } : {}),
     runs,
   };
 }
@@ -724,6 +735,7 @@ export function buildExecutionGroups(instances: ResolvedInstancePlan[]): Resolve
         performerPort: session.performerPort,
         ...(session.performerVersion !== undefined ? { performerVersion: session.performerVersion } : {}),
         onPortInUse: session.onPortInUse,
+        ...(session.performerLogLevel !== undefined ? { performerLogLevel: session.performerLogLevel } : {}),
         path: session.path,
         runs: session.runs
           .filter((run): run is ResolvedFunctionalRun | ResolvedPerformanceRun => run.type !== "situational")
@@ -734,6 +746,7 @@ export function buildExecutionGroups(instances: ResolvedInstancePlan[]): Resolve
               performerPort: session.performerPort,
               ...(session.performerVersion !== undefined ? { performerVersion: session.performerVersion } : {}),
               onPortInUse: session.onPortInUse,
+              ...(session.performerLogLevel !== undefined ? { performerLogLevel: session.performerLogLevel } : {}),
               ...(run.fitConfig !== undefined ? { fitConfig: run.fitConfig } : {}),
               ...(cluster.cluster ? { cluster: cluster.cluster } : {}),
             };
@@ -778,6 +791,7 @@ export function buildExecutionGroups(instances: ResolvedInstancePlan[]): Resolve
                   performerPort: session.performerPort,
                   ...(session.performerVersion !== undefined ? { performerVersion: session.performerVersion } : {}),
                   onPortInUse: session.onPortInUse,
+                  ...(session.performerLogLevel !== undefined ? { performerLogLevel: session.performerLogLevel } : {}),
                   ...(run.fitConfig !== undefined ? { fitConfig: run.fitConfig } : {}),
                   testSelection: run.testSelection,
                   extraMavenArgs: run.extraMavenArgs,
