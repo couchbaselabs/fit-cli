@@ -14,6 +14,7 @@ import {
   parseFitCliConfig,
   resolveCapellaConfig,
   resolveCloudInstanceType,
+  resolveCbdinoclusterPathWithSource,
   resolveFitPerformerDir,
   resolveGithubToken,
   resolveResultsDbCredentials,
@@ -662,4 +663,23 @@ test("ensureFitCliConfigEnv returns without creating when the user declines", as
 
   assert.equal(result.loaded, false);
   assert.equal(result.created, false);
+});
+
+test("resolveCbdinoclusterPathWithSource prefers the config over CBDINOCLUSTER_PATH", () => {
+  assert.deepEqual(
+    resolveCbdinoclusterPathWithSource({
+      config: { version: FIT_CLI_CONFIG_VERSION, localhost: { cbdinoclusterPath: "/from/config" } },
+      env: { CBDINOCLUSTER_PATH: "/from/env" },
+    }),
+    { path: "/from/config", source: "fit-cli config" },
+  );
+});
+
+test("resolveCbdinoclusterPathWithSource falls back to CBDINOCLUSTER_PATH, then to nothing", () => {
+  const config = { version: FIT_CLI_CONFIG_VERSION } as const;
+  assert.deepEqual(resolveCbdinoclusterPathWithSource({ config, env: { CBDINOCLUSTER_PATH: " /from/env " } }), {
+    path: "/from/env",
+    source: "CBDINOCLUSTER_PATH",
+  });
+  assert.equal(resolveCbdinoclusterPathWithSource({ config, env: { CBDINOCLUSTER_PATH: "  " } }), undefined);
 });
