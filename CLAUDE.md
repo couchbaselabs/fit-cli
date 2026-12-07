@@ -1,6 +1,5 @@
 MANDATORY FIRST STEP:
 Before answering, planning, or editing code in this repository, you MUST read `AGENTS.md` and then `README.md` which contains instructions for both LLMs and humans.
-As a sanity step (I will remove this later), CONFIRM that you have done this.
 
 ## General
 - If you have any problems doing any tasks, then consider mentioning it.  I can write extra files to help guide you better in future.
