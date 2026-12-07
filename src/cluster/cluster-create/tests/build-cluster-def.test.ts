@@ -51,6 +51,7 @@ test("CNG support adds the cao block with the operator and gateway versions", ()
   assert.match(def, /cao:/);
   assert.match(def, new RegExp(`operator-version: "${CAO_OPERATOR_VERSION}"`));
   assert.match(def, new RegExp(`gateway-version: "${CNG_VERSION}"`));
+  assert.match(def, /gateway-log-level: "debug"/);
   assert.match(def, /ingress: "gateway"/);
 });
 

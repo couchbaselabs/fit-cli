@@ -119,6 +119,8 @@ export interface Defaults {
   caoOperatorVersion: string;
   /** Default Cloud Native Gateway (Protostellar gateway) version. */
   cngVersion: string;
+  /** CNG log level, the cao block's `gateway-log-level`. */
+  cngGatewayLogLevel: string;
   /** Default Couchbase Server version for Capella cloud clusters. */
   capellaClusterVersion: string;
   /** The previous Capella release line, for presets spanning two release lines. */
