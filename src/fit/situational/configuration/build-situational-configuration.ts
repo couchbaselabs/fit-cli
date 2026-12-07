@@ -66,6 +66,11 @@ export interface CbdinoSettings {
     operatorVersion: string;
     gatewayVersion: string;
     /**
+     * CNG log level (cbdinocluster's `cao.gateway-log-level`). Drivers that predate
+     * this field ignore it.
+     */
+    gatewayLogLevel?: string;
+    /**
      * How the cluster is exposed on OpenShift (cbdinocluster's `cao.ingress`). With
      * `gateway` the driver verifies TLS; otherwise it uses cbdinocluster's default
      * route and insecure TLS. Drivers that predate this field ignore it.
@@ -127,6 +132,7 @@ export function situationalConfigPiece(cbdino: CbdinoSettings, situationalRunId?
                 deployer: "cao",
                 operatorVersion: cbdino.cao.operatorVersion,
                 gatewayVersion: cbdino.cao.gatewayVersion,
+                ...(cbdino.cao.gatewayLogLevel !== undefined ? { gatewayLogLevel: cbdino.cao.gatewayLogLevel } : {}),
                 ...(cbdino.cao.ingress !== undefined ? { ingress: cbdino.cao.ingress } : {}),
               }
             : {}),

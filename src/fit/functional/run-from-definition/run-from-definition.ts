@@ -1220,13 +1220,14 @@ export function situationalCbdinoSettings(
       ...gcpFields,
     };
   }
-  const { cngClusterVersion, caoOperatorVersion, cngVersion } = loadEnvironments().defaults;
+  const { cngClusterVersion, caoOperatorVersion, cngVersion, cngGatewayLogLevel } = loadEnvironments().defaults;
   return {
     ...DEFAULT_CBDINO_SETTINGS,
     version: versionOverride ?? cngClusterVersion,
     cao: {
       operatorVersion: caoOperatorVersion,
       gatewayVersion: cngVersion,
+      gatewayLogLevel: cngGatewayLogLevel,
       // Expose the cluster through ROSA's shared gateway, so the driver can verify TLS (see specs/cng.md).
       ...(cngKubernetesBackend() === "openshift" ? { ingress: "gateway" } : {}),
     },

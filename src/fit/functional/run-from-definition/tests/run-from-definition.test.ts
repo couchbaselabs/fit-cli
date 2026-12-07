@@ -422,6 +422,10 @@ test("situationalCbdinoSettings asks for gateway ingress for a CNG run, so the d
   assert.equal(situationalCbdinoSettings(false, false).cao, undefined);
 });
 
+test("situationalCbdinoSettings asks for debug CNG logging for a CNG run", () => {
+  assert.equal(situationalCbdinoSettings(true, false).cao?.gatewayLogLevel, "debug");
+});
+
 test("situationalCbdinoSettings leaves deployer unset for an aws instance (driver defaults to aws)", () => {
   const settings = situationalCbdinoSettings(false, false, undefined, "aws");
   assert.equal(settings.deployer, undefined);

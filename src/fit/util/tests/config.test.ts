@@ -207,6 +207,7 @@ const STUB_DEFAULTS = {
   operationalInsightsVersion: "3.0.0-1084",
   caoOperatorVersion: "2.9.2",
   cngVersion: "1.1.0-135",
+  cngGatewayLogLevel: "debug",
   capellaClusterVersion: "8.0",
   capellaPreviousClusterVersion: "7.6",
   defaultCapellaEnvironment: "dev",

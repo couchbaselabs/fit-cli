@@ -16,6 +16,7 @@
  *   cao:
  *     operator-version: "2.9.3"    # defaults.caoOperatorVersion
  *     gateway-version: "1.2.1-123" # defaults.cngVersion
+ *     gateway-log-level: "debug"   # defaults.cngGatewayLogLevel
  *
  * Run on its own:
  *   bun src/cluster/cluster-create/build-cluster-def.ts
@@ -128,7 +129,12 @@ export interface CbdinoclusterDef {
    * `route` (cbdinocluster's default) is a TLS-passthrough route serving CNG's own
    * self-signed certificate, which forces insecure TLS. See {@link cngPerformerTls}.
    */
-  cao?: { "operator-version": string; "gateway-version": string; ingress?: "route" | "gateway" };
+  cao?: {
+    "operator-version": string;
+    "gateway-version": string;
+    "gateway-log-level"?: string;
+    ingress?: "route" | "gateway";
+  };
   /** Present only for an Analytics cluster (Enterprise Analytics or Capella Analytics). */
   columnar?: boolean;
   /** cbdinocluster deployer: "cloud" for Capella Analytics; "docker" (or absent) for Enterprise Analytics. */
@@ -185,11 +191,18 @@ export function buildClusterDefObject(def: ClusterDef): CbdinoclusterDef {
     };
   }
   const docker = def.cng ? undefined : dockerMemoryForServices(def.services);
-  const { caoOperatorVersion, cngVersion } = loadEnvironments().defaults;
+  const { caoOperatorVersion, cngVersion, cngGatewayLogLevel } = loadEnvironments().defaults;
   return {
     nodes: [{ count: def.nodeCount, version: def.version, services: def.services }],
     ...(def.cng
-      ? { cao: { "operator-version": caoOperatorVersion, "gateway-version": cngVersion, ingress: "gateway" } }
+      ? {
+          cao: {
+            "operator-version": caoOperatorVersion,
+            "gateway-version": cngVersion,
+            "gateway-log-level": cngGatewayLogLevel,
+            ingress: "gateway",
+          },
+        }
       : {}),
     ...(docker ? { docker } : {}),
   };
@@ -205,11 +218,12 @@ export function buildClusterDef(def: ClusterDef): string {
   ];
 
   if (def.cng) {
-    const { caoOperatorVersion, cngVersion } = loadEnvironments().defaults;
+    const { caoOperatorVersion, cngVersion, cngGatewayLogLevel } = loadEnvironments().defaults;
     lines.push(
       "cao:",
       `  operator-version: "${caoOperatorVersion}"`,
       `  gateway-version: "${cngVersion}"`,
+      `  gateway-log-level: "${cngGatewayLogLevel}"`,
       `  ingress: "gateway"`,
     );
   }
