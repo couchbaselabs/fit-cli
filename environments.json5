@@ -67,7 +67,7 @@
     // insights-func-* presets. Operational Insights is the renamed Enterprise Analytics:
     // cbdinocluster pulls 3.x+ from ghcr.io/cb-vanilla/operational-insights (2.x from
     // enterprise-analytics).
-    operationalInsightsVersion: "3.0.0-1092",
+    operationalInsightsVersion: "3.1.0-1168",
 
     // Default Couchbase Autonomous Operator version for CNG/Protostellar support
     // (the ROSA/cao deployer). No build number, so cbdinocluster resolves this to the
