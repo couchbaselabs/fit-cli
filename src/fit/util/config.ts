@@ -1019,7 +1019,7 @@ export async function resolveCapellaConfig(
  * the given environment — it needs an internal support token (see
  * {@link ResolvedCapellaConfig}); cbdinocluster's internal-support API fails outright
  * without one. Only "dev" currently has a token (the Capella team can't issue one for
- * stage/prod), so this is effectively a dev-only check today, driven purely by what's
+ * prod), so this is effectively a dev-only check today, driven purely by what's
  * configured rather than a hardcoded environment name.
  */
 export async function capellaLogCollectionAvailable(

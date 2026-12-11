@@ -66,7 +66,7 @@ export interface CbdinoclusterSource {
  * cbdinocluster's `cloud` deployer. `cloudProvider` specifies where Capella
  * should deploy the underlying infrastructure; `environment` selects the
  * Capella control-plane (a key under `capella` in environments.json5 — e.g.
- * "dev", "stage"). fit-cli derives the cbdinocluster init args and deployer
+ * "dev", "prod"). fit-cli derives the cbdinocluster init args and deployer
  * from this block at runtime; neither needs to appear in the definition file.
  */
 export interface CapellaClusterSetup {
@@ -107,7 +107,7 @@ export interface InstanceSetup {
   };
   /**
    * Capella environment this instance's clusters are created in (a key under
-   * `capella` in environments.json5 — e.g. "dev", "stage"). Lives here because
+   * `capella` in environments.json5 — e.g. "dev", "prod"). Lives here because
    * `cbdinocluster init` configures one `~/.cbdinocluster` (and so one Capella
    * identity) per instance/box. Defaults to "dev".
    */
