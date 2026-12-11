@@ -667,9 +667,23 @@ export async function resolveGithubTokenFromAws(
 export function resolveCbdinoclusterPath(
   options: { config?: FitCliConfig; path?: string; env?: NodeJS.ProcessEnv } = {},
 ): string | undefined {
+  return resolveCbdinoclusterPathWithSource(options)?.path;
+}
+
+/** Where {@link resolveCbdinoclusterPath} found the binary. */
+export type CbdinoclusterPathSource = "fit-cli config" | "CBDINOCLUSTER_PATH";
+
+/** {@link resolveCbdinoclusterPath}, plus where the path came from. */
+export function resolveCbdinoclusterPathWithSource(
+  options: { config?: FitCliConfig; path?: string; env?: NodeJS.ProcessEnv } = {},
+): { path: string; source: CbdinoclusterPathSource } | undefined {
   const env = options.env ?? process.env;
   const config = options.config ?? loadFitCliConfig(options.path).config;
-  return config?.localhost?.cbdinoclusterPath ?? (env.CBDINOCLUSTER_PATH?.trim() || undefined);
+  const fromConfig = config?.localhost?.cbdinoclusterPath;
+  if (fromConfig !== undefined) return { path: fromConfig, source: "fit-cli config" };
+  const fromEnv = env.CBDINOCLUSTER_PATH?.trim();
+  if (fromEnv) return { path: fromEnv, source: "CBDINOCLUSTER_PATH" };
+  return undefined;
 }
 
 /**
