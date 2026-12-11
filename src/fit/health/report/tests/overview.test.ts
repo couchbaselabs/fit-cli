@@ -151,7 +151,7 @@ test("the committed opt-ins lay out as core sections first, then the languages o
   assert.deepEqual(
     sections.map((s) => [s.title ?? "", s.rows.map((r) => `${r.name}: ${r.sdks.join(" ")}`)]),
     [
-      ["C++ core", ["C++: cpp", "Node.js: node insights-node", "Python: python insights-python", "Ruby: ruby"]],
+      ["C++ core", ["C++: cpp", "Node.js: node insights-node", "PHP: php", "Python: python insights-python", "Ruby: ruby"]],
       ["JVM", ["Java: java insights-java columnar-java", "Kotlin: kotlin", "Scala: scala"]],
       ["", [".NET: dotnet insights-dotnet"]],
       ["", ["Go: go insights-go"]],

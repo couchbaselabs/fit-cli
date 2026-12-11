@@ -25,6 +25,16 @@ const REMOTE_FIT_WORKSPACE_DIR = "fit-workspace";
 const REMOTE_DOCKER_WRAPPER_FILE = "docker";
 export const REMOTE_DOCKER_HOST_ALIAS = "host.docker.internal:host-gateway";
 
+/**
+ * A Gerrit SSH key (path on the execution target) and the Gerrit username it belongs
+ * to. No keyPath leaves it to ssh's defaults and agent; no user falls back to
+ * requireGerritUser.
+ */
+export interface GerritSshAuth {
+  keyPath?: string;
+  user?: string;
+}
+
 export interface FitExecutionContext {
   readonly kind: "local" | "remote";
   readonly description: string;
@@ -45,11 +55,12 @@ export interface FitExecutionContext {
   readonly artifacts: Artifact[];
   details: Detail[];
   /**
-   * Path (on the execution target) to the SSH private key for Gerrit, or undefined
-   * if none was configured. Set on local contexts from resolveFitGerritKey(); set on
-   * remote contexts after the key has been staged to the remote machine.
+   * How to authenticate to Gerrit. Only called when a Gerrit ref is actually being
+   * checked out. Local contexts use an explicitly configured key (resolveGerritSshKey)
+   * if any; remote contexts stage the `fit-cli/gerrit/ssh-key` AWS secret's key to
+   * the box at that point, with its username, and never the user's own key [SECRETS2].
    */
-  gerritSshKeyPath?: string;
+  gerritSshAuth(): Promise<GerritSshAuth>;
 
   /** Ensure the FIT performer checkout is present (cloning it if missing). */
   ensureWorkspace(): Promise<boolean>;
@@ -216,8 +227,9 @@ export function remoteGerritSshKeyPath(rootDir: string): string {
 }
 
 /**
- * Copy the local Gerrit SSH private key to the remote instance with chmod 600.
- * Returns the path on the remote machine where the key was written.
+ * Upload a Gerrit SSH private key file to the remote instance with chmod 600, and
+ * return its path there. Only for the shared fit-cli key from AWS Secrets Manager,
+ * via stageGerritSshKeyFromAws - never pass a user's own key [SECRETS2].
  */
 export async function stageGerritSshKey(
   target: ExecutionTarget,
@@ -438,7 +450,7 @@ export function createLocalFitExecutionContext(): FitExecutionContext {
     dockerCommand: "docker",
     artifacts: [],
     details: [],
-    gerritSshKeyPath: resolveGerritSshKey(),
+    gerritSshAuth: () => Promise.resolve({ keyPath: resolveGerritSshKey() }),
     ensureWorkspace: async (): Promise<boolean> => {
       if (!fitPerformerDir) {
         fitCliError(

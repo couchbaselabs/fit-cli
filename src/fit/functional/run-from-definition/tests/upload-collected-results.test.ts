@@ -13,6 +13,8 @@ import test from "node:test";
 import { ensureRunDir } from "../../../../util/non-fit/replay.js";
 import { run } from "../../../../util/non-fit/proc.js";
 import {
+  collectResultsAfterDriverFailure,
+  DRIVER_FAILED_SKIP_REASON,
   needsResultsUpload,
   publishPerfResults,
   runsPerfRemotely,
@@ -185,6 +187,51 @@ test("remote without --results-upload: collects and keeps the files, uploads not
   assert.ok(existsSync(join(runDir, "results", "aaaaaaaa", "run.json5")));
   // A cloud instance is no exception: the tar is still collected as an artifact.
   assert.deepEqual(output.artifacts.map((a) => a.filename.endsWith("results.tar")), [true]);
+});
+
+test("a skipReason keeps the files even with --results-upload", async () => {
+  const { box, runDir } = tempDirs();
+  const resultsDir = writeResultsDir(box);
+  const receipts: UploadReceipt[] = [];
+
+  const output = await uploadCollectedResults(realContext("remote"), resultsDir, runDir, "11111111-2222-4333-8444-555555555555", capturingUpload(receipts), {
+    ...UPLOAD,
+    skipReason: DRIVER_FAILED_SKIP_REASON,
+  });
+
+  assert.equal(receipts.length, 0);
+  assert.deepEqual(output.details, [{ label: "Preserved results", value: join(runDir, "results") }]);
+});
+
+test("after a driver failure: collects results and server logs from the box into the run dir", async () => {
+  const { box, runDir } = tempDirs();
+  const resultsDir = writeResultsDir(box);
+  const clusterLogs = join(resultsDir, "server-logs", "cluster-1");
+  mkdirSync(clusterLogs, { recursive: true });
+  writeFileSync(join(clusterLogs, "cluster-0001-cloud-native-gateway.log"), "cng\n");
+
+  const output = await collectResultsAfterDriverFailure(realContext("remote"), resultsDir, runDir, "11111111-2222-4333-8444-555555555555");
+
+  assert.ok(existsSync(join(runDir, "results", "aaaaaaaa", "run.json5")));
+  // Server logs sit beside the tar, as on a normal run.
+  assert.ok(existsSync(join(runDir, "server-logs", "cluster-1", "cluster-0001-cloud-native-gateway.log")));
+  assert.deepEqual(output.artifacts.map((a) => a.filename.endsWith("results.tar")), [true]);
+});
+
+test("after a driver failure with no results dir: collects nothing, quietly", async () => {
+  const { box, runDir } = tempDirs();
+  const output = await collectResultsAfterDriverFailure(realContext("remote"), join(box, "results"), runDir, "11111111-2222-4333-8444-555555555555");
+  assert.deepEqual(output, { artifacts: [], details: [] });
+});
+
+test("after a driver failure: a collection failure is reported, never thrown", async () => {
+  const { box, runDir } = tempDirs();
+  const resultsDir = writeResultsDir(box);
+  const failing: ResultsCollector = { ...realContext("remote"), collectFile: () => Promise.reject(new Error("scp says no")) };
+
+  const output = await collectResultsAfterDriverFailure(failing, resultsDir, runDir, "11111111-2222-4333-8444-555555555555");
+
+  assert.deepEqual(output, { artifacts: [], details: [] });
 });
 
 /**

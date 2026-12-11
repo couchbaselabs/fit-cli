@@ -67,7 +67,7 @@
     // insights-func-* presets. Operational Insights is the renamed Enterprise Analytics:
     // cbdinocluster pulls 3.x+ from ghcr.io/cb-vanilla/operational-insights (2.x from
     // enterprise-analytics).
-    operationalInsightsVersion: "3.0.0-1092",
+    operationalInsightsVersion: "3.1.0-1168",
 
     // Default Couchbase Autonomous Operator version for CNG/Protostellar support
     // (the ROSA/cao deployer). No build number, so cbdinocluster resolves this to the
@@ -83,6 +83,12 @@
 
     // The Cloud Native Gateway (Protostellar gateway) version, the cao block's `gateway-version`.
     cngVersion: "1.2.1-123",
+
+    // The CNG log level, the cao block's `gateway-log-level` (the operator's default is info).
+    // Debug because CNG only logs the underlying cause of an UNKNOWN error at debug level, and
+    // those logs are what cbdinocluster collect-logs gathers. See
+    // https://couchbase.slack.com/archives/C04DB7P157T/p1796233744442429
+    cngGatewayLogLevel: "debug",
 
     // Default Couchbase Server version for Capella cloud clusters (functional and situational).
     // Capella's supported server versions lag behind self-managed and are coarser-grained —
@@ -106,7 +112,7 @@
     // (pinned rather than tracking "latest" so that cbdino breakages, which have occurred with
     // v0.0.121, do not break the "ci" channel), or a { pr: <n> } / { branch: "<name>" } object
     // (optionally with a `repo: "owner/repo"` override) to build from a PR or branch instead.
-    cbdinoclusterVersion: "v0.0.130",
+    cbdinoclusterVersion: "v0.0.133",
     // cbdinoclusterVersion: { pr: 123 },
     // cbdinoclusterVersion: { branch: "my-fix" },
 

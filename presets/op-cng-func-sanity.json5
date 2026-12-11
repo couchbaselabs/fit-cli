@@ -48,6 +48,7 @@
           cao: {
             'operator-version': '{{environments.defaults.caoOperatorVersion}}',
             'gateway-version': '{{environments.defaults.cngVersion}}',
+            'gateway-log-level': '{{environments.defaults.cngGatewayLogLevel}}',
             ingress: 'gateway',
           },
         },

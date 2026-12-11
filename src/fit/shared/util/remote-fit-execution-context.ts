@@ -1,4 +1,4 @@
-import { createReadStream, createWriteStream, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { createReadStream, createWriteStream, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -29,38 +29,43 @@ import {
   remoteFitBinDir,
   remoteFitRepos,
   remoteFitRootDir,
-  remoteGerritSshKeyPath,
   remotePerformerArgs,
   remoteRunArtifactsDir,
   stageGerritSshKey,
   type FitExecutionContext,
+  type GerritSshAuth,
 } from "./remote-fit-run.js";
-import { resolveGerritSshKey } from "../../util/config.js";
 import { getJsonSecret, AwsSecretError } from "../../../cloud/util/aws/secrets.js";
 
 export const GERRIT_AWS_SECRET_ID = "fit-cli/gerrit/ssh-key";
 
 /**
- * Resolve the Gerrit SSH private key path, falling back to AWS Secrets Manager
- * (`fit-cli/gerrit/ssh-key`, field `sshPrivateKey`) if no local key is found.
- * When the key comes from AWS it is written to a temp file and that path is returned.
+ * Stage the shared Gerrit SSH private key from AWS Secrets Manager
+ * (`fit-cli/gerrit/ssh-key`, fields `sshPrivateKey` and `username`) to the remote
+ * box, returning its path there and the Gerrit user it belongs to. Both are
+ * undefined if the secret has no key. Clean EC2 testing only ever uses this shared
+ * key, never the user's own [SECRETS2]. The secret is written to a private temp dir
+ * on this machine only long enough to upload it, then deleted.
  */
-export async function resolveGerritKeyWithAwsFallback(): Promise<string | undefined> {
-  const local = resolveGerritSshKey();
-  if (local) return local;
-
+export async function stageGerritSshKeyFromAws(target: ExecutionTarget, rootDir: string): Promise<GerritSshAuth> {
+  let secret: Record<string, string | undefined>;
   try {
-    const secret = await getJsonSecret(GERRIT_AWS_SECRET_ID);
-    const keyContent = secret.sshPrivateKey;
-    if (!keyContent) return undefined;
-    const tmpPath = join(tmpdir(), `fit-cli-gerrit-key-${process.pid}.pem`);
-    const content = keyContent.endsWith("\n") ? keyContent : keyContent + "\n";
-    writeFileSync(tmpPath, content, { mode: 0o600 });
-    console.log(`\n→ Loaded Gerrit SSH key from AWS Secrets Manager (${GERRIT_AWS_SECRET_ID})`);
-    return tmpPath;
+    secret = await getJsonSecret(GERRIT_AWS_SECRET_ID);
   } catch (err) {
-    if (err instanceof AwsSecretError) return undefined;
+    if (err instanceof AwsSecretError) return {};
     throw err;
+  }
+  const keyContent = secret.sshPrivateKey;
+  if (!keyContent) return {};
+  const user = secret.username?.trim() || undefined;
+  console.log(`\n→ Staging the shared Gerrit SSH key from AWS Secrets Manager (${GERRIT_AWS_SECRET_ID}) to the remote instance...`);
+  const localDir = mkdtempSync(join(tmpdir(), "fit-cli-gerrit-key-"));
+  try {
+    const localPath = join(localDir, "gerrit-ssh-key");
+    writeFileSync(localPath, keyContent.endsWith("\n") ? keyContent : keyContent + "\n", { mode: 0o600 });
+    return { keyPath: await stageGerritSshKey(target, rootDir, localPath), user };
+  } finally {
+    rmSync(localDir, { recursive: true, force: true });
   }
 }
 
@@ -122,7 +127,6 @@ export async function createRemoteFitExecutionContext(
   const loginUser = await target.resolveLoginUser?.();
   const rootDir = remoteFitRootDir(loginUser);
   const binDir = remoteFitBinDir(rootDir);
-  const localGerritKey = await resolveGerritKeyWithAwsFallback();
 
   if (skipPreparation) {
     console.log(`\n→ reusing existing remote FIT workspace on ${target.description} (skipping preparation).`);
@@ -170,14 +174,9 @@ export async function createRemoteFitExecutionContext(
     }
 
     await ensureRemoteRepos(target, rootDir, remoteFitRepos());
-
-    if (localGerritKey) {
-      console.log(`\n→ Staging Gerrit SSH key to remote instance...`);
-      await stageGerritSshKey(target, rootDir, localGerritKey);
-    }
   }
 
-  const gerritSshKeyPath = localGerritKey ? remoteGerritSshKeyPath(rootDir) : undefined;
+  let gerritSshAuth: Promise<GerritSshAuth> | undefined;
 
   // Write extra env vars (e.g. FIT_RESULTS_DB_PASSWORD) into a mode-600 file in the
   // never-uploaded _internal dir, stage it to the box, and return the remote path.
@@ -205,7 +204,7 @@ export async function createRemoteFitExecutionContext(
     dockerCommand: "docker",
     artifacts: [],
     details: [{ label: "Remote workspace", value: rootDir }],
-    gerritSshKeyPath,
+    gerritSshAuth: () => (gerritSshAuth ??= stageGerritSshKeyFromAws(target, rootDir)),
     ensureWorkspace: async () => {
       await ensureRemoteRepos(target, rootDir, remoteFitRepos());
       return true;

@@ -149,6 +149,7 @@ function fitExecutionContext(): FitExecutionContext {
     dockerCommand: "docker",
     artifacts: [],
     details: [],
+    gerritSshAuth: () => Promise.resolve({}),
     ensureWorkspace: () => Promise.resolve(true),
     run: () => Promise.resolve(),
     capture: () => Promise.resolve(""),
@@ -494,6 +495,10 @@ test("situationalCbdinoSettings uses the override version for a CNG run", () => 
 test("situationalCbdinoSettings asks for gateway ingress for a CNG run, so the driver verifies TLS", () => {
   assert.equal(situationalCbdinoSettings(true, false).cao?.ingress, "gateway");
   assert.equal(situationalCbdinoSettings(false, false).cao, undefined);
+});
+
+test("situationalCbdinoSettings asks for debug CNG logging for a CNG run", () => {
+  assert.equal(situationalCbdinoSettings(true, false).cao?.gatewayLogLevel, "debug");
 });
 
 test("situationalCbdinoSettings leaves deployer unset for an aws instance (driver defaults to aws)", () => {

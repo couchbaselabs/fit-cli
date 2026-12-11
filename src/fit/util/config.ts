@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import JSON5 from "json5";
 import YAML from "yaml";
 import { confirm } from "../../util/non-fit/prompts.js";
@@ -1045,8 +1045,6 @@ export async function capellaLogCollectionAvailable(
   return Boolean(secret?.internalSupportToken?.trim());
 }
 
-const CANDIDATE_GERRIT_SSH_KEY_NAMES = ["id_rsa", "id_ed25519", "id_ecdsa"];
-
 /**
  * Resolve the Gerrit username. Priority: localhost.gerrit.user in config →
  * FIT_GERRIT_USER env var → GERRIT_USER env var → localhost.github.user in config
@@ -1066,25 +1064,19 @@ export function resolveGerritUser(
 }
 
 /**
- * Resolve the SSH private key path for Gerrit. Priority: FIT_GERRIT_KEY env
- * var → GERRIT_SSH_KEY env var → first of the standard ~/.ssh key files that
- * exists on disk. For the AWS Secrets Manager fallback (when no local key is
- * found at all) see `resolveGerritKeyWithAwsFallback` in remote-fit-execution-context.ts.
+ * Resolve an explicitly configured SSH private key path for Gerrit, for localhost
+ * testing only: FIT_GERRIT_KEY env var → GERRIT_SSH_KEY env var. Undefined means
+ * leave it to ssh's own defaults and agent. Clean EC2 testing never uses this - it
+ * uses the `fit-cli/gerrit/ssh-key` AWS secret instead [SECRETS2].
  */
 export function resolveGerritSshKey(
   options: { config?: FitCliConfig; path?: string; env?: NodeJS.ProcessEnv } = {},
 ): string | undefined {
   const env = options.env ?? process.env;
-  const configured =
+  return (
     (env.FIT_GERRIT_KEY?.trim() || undefined) ??
-    (env.GERRIT_SSH_KEY?.trim() || undefined);
-  if (configured) return configured;
-  const home = env.HOME ?? homedir();
-  for (const name of CANDIDATE_GERRIT_SSH_KEY_NAMES) {
-    const candidate = join(home, ".ssh", name);
-    if (existsSync(candidate)) return candidate;
-  }
-  return undefined;
+    (env.GERRIT_SSH_KEY?.trim() || undefined)
+  );
 }
 
 export function applyFitCliConfigToEnv(config: FitCliConfig, env: NodeJS.ProcessEnv = process.env): string[] {
