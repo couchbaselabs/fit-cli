@@ -9,28 +9,37 @@ Reads a checkout of the fit-health `site` branch:
 Usage:
   python3 -I cross-sdk.py <site-dir> [YYYY-Www] [--details]
 
-Week defaults to the newest week under health/weekly/. --details adds, per SDK, the
-last failing night's run URL, archive URI, situational score reasons and change analysis.
+Week defaults to the last full ISO week (Monday to Sunday) before today. The week's
+wrap-up (health/weekly/<week>/week.json) isn't needed: if it hasn't been built yet, the
+per-SDK reports are read directly, so the analysis can run before the Monday post.
+--details adds, per SDK, the last failing night's run URL, archive URI, situational score
+reasons and change analysis.
 """
-import json, os, sys, collections
+import json, os, sys, collections, datetime
 
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 details = "--details" in sys.argv
 if not args:
     print(__doc__); sys.exit(1)
 site = os.path.join(args[0], "health")
-weekly = os.path.join(site, "weekly")
-week = args[1] if len(args) > 1 else sorted(d for d in os.listdir(weekly) if d[:2] == "20")[-1]
-wk = json.load(open(os.path.join(weekly, week, "week.json")))
-dates = set(wk["dates"])
-print(f"Week {week}: {wk['week']['start']} to {wk['week']['end']}\n")
+if len(args) > 1:
+    year, wnum = args[1].split("-W")
+    monday = datetime.date.fromisocalendar(int(year), int(wnum), 1)
+else:
+    today = datetime.date.today()
+    monday = today - datetime.timedelta(days=today.weekday() + 7)
+iso = monday.isocalendar()
+week = f"{iso[0]}-W{iso[1]:02d}"
+dates = {(monday + datetime.timedelta(days=i)).isoformat() for i in range(7)}
+wk_path = os.path.join(site, "weekly", week, "week.json")
+built = os.path.exists(wk_path)
+print(f"Week {week}: {min(dates)} to {max(dates)}  (weekly wrap-up {'built' if built else 'NOT built yet'})\n")
 
-# The Couchbase SDKs share test-driver; the Analytics/OI SDKs use their own driver, so are
-# only comparable with each other. Take every card in the week that has a report.
-cards = [c for c in wk["cards"] if c.get("reported")]
+# Every SDK with a report. They're all compared together; the Analytics/OI SDKs use their
+# own driver, so their test names never collide with the Couchbase SDKs'.
+sdks = sorted(d for d in os.listdir(site) if os.path.exists(os.path.join(site, d, "report.json")))
 agg = collections.defaultdict(dict)
-for c in cards:
-    sdk = c["sdk"]
+for sdk in sdks:
     p = os.path.join(site, sdk, "report.json")
     if not os.path.exists(p):
         continue
