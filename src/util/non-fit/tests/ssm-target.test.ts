@@ -7,7 +7,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { inlineOutputIsComplete, logReadStartTime, parseLivenessProbe, partitionLogEvents } from "../ssm-target.js";
+import { inlineOutputIsComplete, isTransientSsmError, logReadStartTime, parseLivenessProbe, partitionLogEvents } from "../ssm-target.js";
 
 const stdoutStream = "cmd-1/i-abc/aws-runShellScript/stdout";
 const stderrStream = "cmd-1/i-abc/aws-runShellScript/stderr";
@@ -121,4 +121,24 @@ test("parseLivenessProbe survives stat failing", () => {
 
 test("parseLivenessProbe keeps unmarked output whole rather than eating its first line", () => {
   assert.deepEqual(parseLivenessProbe("sudo: unknown user\n"), { line: "sudo: unknown user" });
+});
+
+/** The shape Bun gives a connect failure, as seen killing a run on 2026-12-11. */
+function socketError(code: string): Error {
+  return Object.assign(new Error("Was there a typo in the url or port?"), { code, path: "https://ssm.us-west-2.amazonaws.com/" });
+}
+
+test("isTransientSsmError retries a request that never reached SSM", () => {
+  assert.equal(isTransientSsmError(socketError("FailedToOpenSocket")), true);
+  assert.equal(isTransientSsmError(socketError("ECONNREFUSED")), true);
+  assert.equal(isTransientSsmError(socketError("EAI_AGAIN")), true);
+});
+
+test("isTransientSsmError doesn't retry a reset, where the request may already have run", () => {
+  assert.equal(isTransientSsmError(socketError("ECONNRESET")), false);
+});
+
+test("isTransientSsmError still retries throttling and still fails on other errors", () => {
+  assert.equal(isTransientSsmError(Object.assign(new Error("Rate exceeded"), { name: "ThrottlingException" })), true);
+  assert.equal(isTransientSsmError(Object.assign(new Error("denied"), { name: "AccessDeniedException" })), false);
 });

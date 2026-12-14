@@ -69,6 +69,15 @@ function ensureLogGroup(): Promise<string> {
 }
 
 /**
+ * Socket errors that mean the request never reached AWS: no connection was made, so retrying
+ * can't run a SendCommand twice. A local network blip shows up this way. Bun reports a failed
+ * connect as `FailedToOpenSocket` ("Was there a typo in the url or port?"), and the SDK's own
+ * two attempts weren't enough to ride one out, which took a whole 15-session run down.
+ * ECONNRESET is deliberately absent: by then the request may already have been sent.
+ */
+const NOT_SENT_ERROR_CODES = new Set(["FailedToOpenSocket", "ConnectionRefused", "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH"]);
+
+/**
  * True for SSM errors worth retrying — throttling, the instance not yet
  * visible to SSM right after boot, GetCommandInvocation being called before
  * the invocation record it just SendCommand'd has propagated (a real AWS
@@ -81,12 +90,15 @@ function ensureLogGroup(): Promise<string> {
  * (seen on the command issued right after a multi-hour AWS-RunShellScript
  * invocation completes) and throws before attaching one, leaving only
  * `$metadata.httpStatusCode` to go on. Treating that shape as transient too
- * lets a one-off glitch retry instead of taking the whole run down. Exported
- * so callers that catch SsmTarget errors higher up can apply the same test
- * (mirrors ssh.ts's isTransientSshError).
+ * lets a one-off glitch retry instead of taking the whole run down. Also
+ * failing to reach the SSM endpoint at all (see {@link NOT_SENT_ERROR_CODES}).
+ * Exported so callers that catch SsmTarget errors higher up can apply the same
+ * test (mirrors ssh.ts's isTransientSshError).
  */
 export function isTransientSsmError(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
+  const code = (err as { code?: unknown }).code;
+  if (typeof code === "string" && NOT_SENT_ERROR_CODES.has(code)) return true;
   if (/Throttling|InvalidInstanceId|InvocationDoesNotExist|TimeoutError/.test(err.name) || /Throttling|InvalidInstanceId|InvocationDoesNotExist|TimeoutError|ETIMEDOUT/.test(err.message)) return true;
   const metadata = (err as { $metadata?: { httpStatusCode?: number } }).$metadata;
   return !err.name && !err.message && metadata?.httpStatusCode !== undefined && metadata.httpStatusCode >= 400;
