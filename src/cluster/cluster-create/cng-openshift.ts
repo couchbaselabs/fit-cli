@@ -427,7 +427,9 @@ export function cngPerformerTls(ingress: string | undefined, backend: CngKuberne
 
 /** A short human-readable label for a {@link CngTls}, for logs. Pure logic. */
 export function describeCngTls(tls: CngTls): string {
-  return "insecure" in tls ? "TLS without certificate verification" : "TLS verified against the default trust store";
+  if ("insecure" in tls) return "TLS without certificate verification";
+  if ("cert" in tls) return "TLS verified against a given CA";
+  return "TLS verified against the default trust store";
 }
 
 /** Merge the OpenShift k8s block into an existing cbdinocluster init config. */

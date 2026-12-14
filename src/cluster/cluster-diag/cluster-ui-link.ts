@@ -60,7 +60,7 @@ export interface RemoteSshInfo {
  * this straightforward, so leave it alone rather than print a misleading link).
  */
 export function isDockerClusterUi(cluster: SelectedCluster): boolean {
-  return cluster.flavour === "self-managed" && !cluster.cng && !cluster.analyticsLoadBalancerHost;
+  return cluster.flavour === "self-managed" && (!cluster.cng || cluster.cng.container === true) && !cluster.analyticsLoadBalancerHost;
 }
 
 /**

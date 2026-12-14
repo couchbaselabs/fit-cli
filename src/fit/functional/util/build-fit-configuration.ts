@@ -118,7 +118,7 @@ export function generatedFitConfigurationPiece(
   analytics = false,
   isLocal = false,
 ): ConfigPiece {
-  if (cluster.cng) {
+  if (cluster.cng && !cluster.cng.container) {
     return {
       label: "fit-cli generated CNG defaults",
       data: {
@@ -226,6 +226,16 @@ export function generatedFitConfigurationPiece(
   const excludeTests = isCapella
     ? ["situational", "ssh", "realCapella", ...(isLocal ? ["requiresLowLatencyConnection"] : [])]
     : ["situational"];
+
+  // A CNG container beside a docker cluster: the driver stays on the classic
+  // connection, and only the performer goes through the gateway, at its address on
+  // the cluster's Docker network (which the performer joins).
+  if (cluster.cng?.container) {
+    clusterAccess.performer = {
+      connectionString: cluster.cng.performerConnectionString,
+      tls: cluster.cng.tls,
+    };
+  }
 
   const data: PieceData = {
     "//": AUTO_GENERATED_MARKER,

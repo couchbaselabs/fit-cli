@@ -38,6 +38,7 @@ import {
 } from "../../../cluster/cluster-create/cluster-exists-policy.js";
 import { DEFAULT_CAPELLA_ENV } from "../../util/config.js";
 import type { CbdinoclusterDef } from "../../../cluster/cluster-create/build-cluster-def.js";
+import type { CngContainerSetup } from "../../../cluster/cluster-create/cng-container.js";
 import type { CapellaClusterSetup } from "./types.js";
 import { loadDefinition } from "./parse-definition.js";
 import type {
@@ -150,6 +151,8 @@ export interface ResolvedCbdinocluster {
   deployer?: string;
   /** Present when this is a Capella cloud cluster. */
   capella?: CapellaClusterSetup;
+  /** Present when CNG runs as a plain container beside the cluster (cng-container.ts). */
+  cngContainer?: CngContainerSetup;
 }
 
 export interface ResolvedClusterPlan {
@@ -505,6 +508,7 @@ export function resolveCbdinocluster(cluster: ClusterLifetime): ResolvedCbdinocl
       ? { deployer: cluster.cbdinocluster.deployer ?? cluster.cbdinocluster.config.deployer }
       : {}),
     ...(cluster.cbdinocluster.capella !== undefined ? { capella: cluster.cbdinocluster.capella } : {}),
+    ...(cluster.cbdinocluster.cngContainer !== undefined ? { cngContainer: cluster.cbdinocluster.cngContainer } : {}),
   };
 }
 
@@ -649,7 +653,7 @@ export function resolveCluster(cluster: ClusterLifetime, path: DefinitionRunPath
   return {
     path: pathWithCluster,
     clusterMode,
-    cng: cbdinocluster?.config.cao !== undefined,
+    cng: cbdinocluster?.config.cao !== undefined || cbdinocluster?.cngContainer !== undefined,
     ...(resolvedCluster ? { cluster: resolvedCluster } : {}),
     ...(cbdinocluster ? { cbdinocluster } : {}),
     sessions: cluster.sessions.map((session, sessionIndex) =>

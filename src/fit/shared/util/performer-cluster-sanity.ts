@@ -383,7 +383,9 @@ export async function runPerformerClusterSanityCheck(
   // CNG performers connect to the gateway over couchbase2 (often via an exposed
   // node port), not to the classic cluster host on a shared Docker network — so
   // the Docker-network heuristic below doesn't apply and would false-negative.
-  if (cluster.cng) {
+  // A CNG container is the exception: it's on the cluster's Docker network, which
+  // the performer must join to reach it, so the heuristic applies as usual.
+  if (cluster.cng && !cluster.cng.container) {
     fitCliWarn("\nSkipping performer/cluster sanity check for CNG (performer reaches the gateway over couchbase2).");
     return performerClusterSanityDetails(true, "skipped: CNG performer connects to the gateway over couchbase2");
   }

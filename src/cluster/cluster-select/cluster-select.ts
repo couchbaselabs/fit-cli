@@ -27,9 +27,10 @@ import { detectCbdinocluster } from "./detect-cbdinocluster.js";
 /**
  * TLS for a CNG performer's couchbase2 connection, written verbatim as the
  * FITConfiguration's `clusterAccess.tls`: `{}` is TLS verified against the default
- * trust store, `{ insecure: true }` skips verification.
+ * trust store, `{ insecure: true }` skips verification, `{ cert }` verifies against
+ * that PEM CA (the per-run CA of a CNG container, see cng-container.ts).
  */
-export type CngTls = Record<string, never> | { insecure: true };
+export type CngTls = Record<string, never> | { insecure: true } | { cert: string };
 
 /** Everything needed to connect to an existing cluster. */
 export interface SelectedCluster {
@@ -49,6 +50,12 @@ export interface SelectedCluster {
     performerConnectionString: string;
     /** TLS for the performer's couchbase2 connection. */
     tls: CngTls;
+    /**
+     * True when CNG runs as a plain container beside a docker cluster (cng-container.ts)
+     * rather than on ROSA. Then the driver stays on the classic connection, which it
+     * can reach, and only the performer uses couchbase2.
+     */
+    container?: true;
   };
   /**
    * Present for a load-balanced Enterprise Analytics cluster: the nginx

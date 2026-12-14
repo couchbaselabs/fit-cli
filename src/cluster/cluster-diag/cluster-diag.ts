@@ -19,7 +19,8 @@ export function managementHostPort(cluster: SelectedCluster): { host: string; po
   const host = managementHost(cluster.defaultHostname);
   // CNG clusters on OpenShift expose management through a TLS-passthrough route
   // on the standard HTTPS port (443), not on Couchbase's native port (18091).
-  const port = cluster.cng ? "443" : (secure ? "18091" : "8091");
+  // A CNG container sits beside an ordinary docker cluster, which keeps its ports.
+  const port = cluster.cng && !cluster.cng.container ? "443" : (secure ? "18091" : "8091");
   return { host, port };
 }
 

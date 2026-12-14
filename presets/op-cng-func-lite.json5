@@ -1,8 +1,9 @@
-// Currently that runs against ROSA OpenShift, but that could change in future.
-// Tests one server line only, to keep load on the shared ROSA OpenShift cluster down,
-// and specifically defaults.cngPreviousClusterVersion — the GA line actually in the
-// field — since this is the tier run most often. op-cng-func-release covers that plus
-// defaults.cngClusterVersion.
+// Runs CNG as a plain Docker container beside a docker cluster (cngContainer), rather than
+// on the shared ROSA OpenShift cluster, which hasn't the capacity for every SDK's nightlies
+// (https://couchbase.slack.com/archives/C04DB7P157T/p1796298847076219). The sanity and
+// release tiers stay on ROSA, as the more realistic deployment.
+// Tests defaults.cngPreviousClusterVersion — the GA line actually in the field — since this
+// is the tier run most often. op-cng-func-release covers that plus defaults.cngClusterVersion.
 {
   preset: {
     order: 20,
@@ -49,12 +50,14 @@
               services: ['kv', 'n1ql', 'index', 'fts'],
             },
           ],
-          cao: {
-            'operator-version': '{{environments.defaults.caoOperatorVersion}}',
-            'gateway-version': '{{environments.defaults.cngVersion}}',
-            'gateway-log-level': '{{environments.defaults.cngGatewayLogLevel}}',
-            ingress: 'gateway',
+          docker: {
+            'kv-memory': 4096,
+            'fts-memory': 4096,
           },
+        },
+        cngContainer: {
+          version: '{{environments.defaults.cngVersion}}',
+          logLevel: '{{environments.defaults.cngGatewayLogLevel}}',
         },
         onClusterExists: 'useExisting',
       },
@@ -63,9 +66,6 @@
   fitConfigs: [
     {
       id: 'fit-config-0',
-      connection: {
-        scheme: 'couchbase2',
-      },
       config: {
         excludeTests: ['ssh', 'openshift'],
       },

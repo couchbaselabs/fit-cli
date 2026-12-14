@@ -7,6 +7,11 @@ Only some SDKs support CNG, marked with `cng: true` in `src/util/sdk/sdks.ts`. T
 
 CNG is not currently supported on localhost testing, only on clean cloud instances, though it might be possible to get it working.  It has a dependency on at least the OpenShift tooling (`oc`).
 
+## CNG as a plain container
+For functional testing there's a lighter alternative to ROSA: a `cngContainer: {}` block beside a cbdinocluster cluster's `config` (with no `cao` block) allocates an ordinary docker cluster, then runs CNG as a Docker container next to it on the same network. There's no Kubernetes and nothing shared, so it doesn't depend on ROSA's capacity. [source](https://couchbase.slack.com/archives/C04DB7P157T/p1796298847076219)
+
+The driver keeps a classic connection; only the performer uses couchbase2, to the gateway at a fixed IP on the cluster's network. fit-cli makes a throwaway CA per run and certifies that IP, so the SDK verifies TLS. The gateway's logs are saved as `cng-gateway.log` in the cluster's artifacts. See `src/cluster/cluster-create/cng-container.ts`.
+
 ## TLS
 cbdinocluster can make a CNG cluster created on ROSA accessible via two modes:
 

@@ -160,6 +160,25 @@ test("a CNG cluster behind the shared gateway gets verified TLS (tls: {})", () =
   assert.deepEqual((config.clusterAccess as Record<string, unknown>).tls, {});
 });
 
+test("a CNG container keeps the driver classic and points only the performer at the gateway", () => {
+  const tls = { cert: "-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----" };
+  const config = buildFitConfiguration({
+    scheme: "couchbase",
+    defaultHostname: "172.18.0.2,172.18.0.3",
+    flavour: "self-managed",
+    credentials,
+    tls: null,
+    cng: { performerConnectionString: "couchbase2://172.18.0.250:18098", tls, container: true },
+  });
+  const access = config.clusterAccess as Record<string, unknown>;
+  assert.equal(access.connectionString, "couchbase://${defaultHostname}");
+  assert.equal(access.tls, null);
+  assert.deepEqual(access.performer, { connectionString: "couchbase2://172.18.0.250:18098", tls });
+  // The driver can reach the nodes, so it creates the bucket as for any docker cluster.
+  assert.equal(config.skipBucketCreation, undefined);
+  assert.ok(config.bucketConfig);
+});
+
 test("a definition fitConfig piece can override defaults while runtime fields still win", () => {
   const config = buildFitConfiguration(
     {

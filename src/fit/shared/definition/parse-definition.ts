@@ -16,6 +16,7 @@ import {
   type ClusterExistsPolicy,
 } from "../../../cluster/cluster-create/cluster-exists-policy.js";
 import { CAPELLA_CLOUD_PROVIDERS, type CbdinoclusterDef } from "../../../cluster/cluster-create/build-cluster-def.js";
+import type { CngContainerSetup } from "../../../cluster/cluster-create/cng-container.js";
 import { isAlias } from "../../../cluster/cluster-create/cb-alias.js";
 import { analysePerformerImage } from "../../performers/util/performer-image.js";
 import { isAnalyticsSdk } from "../../../util/sdk/sdks.js";
@@ -235,7 +236,7 @@ function validateCbdinoclusterInit(value: unknown, path: string): CbdinoclusterI
 
 function validateCbdinocluster(value: unknown, path: string): CbdinoclusterSetup {
   const record = requireRecord(value, path);
-  rejectUnknown(record, ["config", "onClusterExists", "deployer", "init", "capella"], path);
+  rejectUnknown(record, ["config", "onClusterExists", "deployer", "init", "capella", "cngContainer"], path);
   if (record.config === undefined) {
     throw new InvalidDefinitionError(`Missing required field: ${path}.config`);
   }
@@ -259,7 +260,26 @@ function validateCbdinocluster(value: unknown, path: string): CbdinoclusterSetup
   if (record.capella !== undefined) {
     cbdinocluster.capella = validateCapellaClusterSetup(record.capella, `${path}.capella`);
   }
+  if (record.cngContainer !== undefined) {
+    if (cbdinocluster.config.cao !== undefined) {
+      throw new InvalidDefinitionError(
+        `"${path}.cngContainer" and "${path}.config.cao" are two different ways to run CNG; give only one.`,
+      );
+    }
+    cbdinocluster.cngContainer = validateCngContainerSetup(record.cngContainer, `${path}.cngContainer`);
+  }
   return cbdinocluster;
+}
+
+function validateCngContainerSetup(value: unknown, path: string): CngContainerSetup {
+  const record = value === null ? {} : requireRecord(value, path);
+  rejectUnknown(record, ["version", "logLevel"], path);
+  const version = validateOptionalString(record, "version", `${path}.version`);
+  const logLevel = validateOptionalString(record, "logLevel", `${path}.logLevel`);
+  return {
+    ...(version !== undefined ? { version } : {}),
+    ...(logLevel !== undefined ? { logLevel } : {}),
+  };
 }
 
 function validateCapellaClusterSetup(value: unknown, path: string): CapellaClusterSetup {

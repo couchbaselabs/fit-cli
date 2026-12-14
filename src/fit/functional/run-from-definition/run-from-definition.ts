@@ -82,6 +82,7 @@ import {
   provisionRemoteK3d,
   remoteHomeFromWorkspace,
 } from "../../../cluster/cluster-create/cng-kubernetes.js";
+import { disposeCngContainer, type StartedCngContainer } from "../../../cluster/cluster-create/cng-container.js";
 import {
   buildOpenShiftK8sBlock,
   cngKubernetesBackend,
@@ -648,7 +649,8 @@ async function prepareFunctionalCngCycle(
   group: ResolvedFunctionalExecutionGroup,
   execution: FitExecutionContext,
 ): Promise<ResolvedFunctionalExecutionGroup> {
-  if (!group.cng) {
+  // A CNG container runs beside an ordinary docker cluster: no Kubernetes to prepare.
+  if (!group.cng || group.cbdinocluster?.cngContainer) {
     return group;
   }
   const k8sBlock = await resolveCngK8sConfigPatch(execution);
@@ -706,7 +708,7 @@ export async function setupCluster(
       {
         ...group.cbdinocluster,
         cng: group.cng,
-        cngSharedCluster: group.cng && cngKubernetesBackend() === "openshift",
+        cngSharedCluster: group.cng && !group.cbdinocluster.cngContainer && cngKubernetesBackend() === "openshift",
         githubCredentials,
         source: group.cbdinoclusterSource,
         // The cluster's own `capella.environment` takes precedence when set (it's what
@@ -731,6 +733,7 @@ export async function setupCluster(
           ...(outcome.privateEndpointEnabled ? { privateEndpointEnabled: true } : {}),
           ...(outcome.capellaEnvironment ? { capellaEnvironment: outcome.capellaEnvironment } : {}),
           ...(outcome.capellaKeyPool ? { capellaKeyPool: true } : {}),
+          ...(outcome.cngContainer ? { cngContainer: outcome.cngContainer } : {}),
         }
       : undefined;
     return {
@@ -1763,6 +1766,8 @@ function failureLabel(group: ResolvedExecutionGroup, run?: ResolvedExecutionRun)
 export interface GroupClusterState {
   /** The resolved cluster the runs test against. */
   cluster: SelectedCluster;
+  /** A CNG container started beside the cluster, which teardown saves the logs of and removes. */
+  cngContainer?: StartedCngContainer;
   /** Whether this run allocated it (and so teardown should remove it). */
   allocated: boolean;
   /** cbdinocluster id, present when {@link allocated}; used to remove it. */
@@ -1945,6 +1950,10 @@ async function disposeGroupClusterAndPerformers(
     await stopManagedPerformer(execution, performer);
   }
   popLogContext("performer", "run");
+  // This run started the CNG container even when it reused the cluster, so it always removes it.
+  if (clusterState?.cngContainer) {
+    await disposeCngContainer(execution, clusterState.cngContainer);
+  }
   if (clusterState?.allocated && clusterState.clusterId && clusterState.cbdinoclusterCommand) {
     if (clusterState.logsDir && cbcollect) {
       await collectClusterLogsIfSupported(clusterState, execution);
@@ -2171,6 +2180,10 @@ export async function teardownRun(
     }
     popLogContext("performer", "run");
     externalServicesOutput = await stopExternalServicesForThisRun();
+    // This run started the CNG container even when it reused the cluster, so it always removes it.
+    if (clusterState?.cngContainer) {
+      await disposeCngContainer(execution, clusterState.cngContainer);
+    }
     if (clusterState?.allocated && clusterState.clusterId && clusterState.cbdinoclusterCommand) {
       if (clusterState.logsDir && cbcollect) {
         await collectClusterLogsIfSupported(clusterState, execution);

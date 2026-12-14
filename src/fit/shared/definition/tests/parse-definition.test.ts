@@ -1021,3 +1021,43 @@ test("localPathForUrl falls back to the last path segment for a gist URL with no
   const path = localPathForUrl("https://gist.github.com/someuser/abc123def456", "/home/test");
   assert.match(path, /\/abc123def456$/);
 });
+
+const CNG_CONTAINER = `
+version: 1
+type: fit
+instances:
+  - aws: {}
+    clusters:
+      - cbdinocluster:
+          config:
+            nodes:
+              - count: 1
+                version: 8.0.2-5503
+                services: [kv, n1ql, index, fts]
+          cngContainer:
+            logLevel: info
+        sessions:
+          - performer:
+              image: java-fit-performer:main
+            runs:
+              - type: functional
+                tests:
+                  presets: [all]
+`;
+
+test("parses a cbdinocluster cluster with a CNG container", () => {
+  const def = parseDefinition(CNG_CONTAINER);
+  assert.deepEqual(def.instances[0]?.clusters[0]?.cbdinocluster?.cngContainer, { logLevel: "info" });
+});
+
+test("rejects a CNG container alongside a cao block", () => {
+  const def = CNG_CONTAINER.replace(
+    "          cngContainer:",
+    "            cao:\n              operator-version: 2.9.3\n              gateway-version: 1.2.1-123\n          cngContainer:",
+  );
+  assert.throws(() => parseDefinition(def), /two different ways to run CNG/);
+});
+
+test("rejects unknown cngContainer keys", () => {
+  assert.throws(() => parseDefinition(CNG_CONTAINER.replace("logLevel: info", "port: 1")), InvalidDefinitionError);
+});

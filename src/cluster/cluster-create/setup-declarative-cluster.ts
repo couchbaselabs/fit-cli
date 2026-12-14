@@ -39,6 +39,7 @@ import { printCapellaDebugLinks } from "./capella-debug-links.js";
 import { buildCbdinoclusterFromPr, installCbdinoclusterRemote } from "./install-cbdinocluster.js";
 import { installCaoCrdsAndAdmission } from "./install-cao-tools.js";
 import { cngKubernetesBackend, cngPerformerTls, describeCngTls, logOpenShiftCapacity } from "./cng-openshift.js";
+import { cngContainerImage, cngContainerName, disposeCngContainer, startCngContainer, type CngContainerSetup, type StartedCngContainer } from "./cng-container.js";
 import { type ClusterExistsPolicy } from "./cluster-exists-policy.js";
 import { loadEnvironments } from "../../fit/util/environments.js";
 import { cngServerImageRef, type CbdinoclusterDef } from "./build-cluster-def.js";
@@ -512,6 +513,8 @@ export interface SetupDeclarativeClusterResult extends RunOutput {
    * key pool on the box. Teardown removes it, whatever became of the cluster.
    */
   capellaKeyPool?: boolean;
+  /** The CNG container this run started beside the cluster, for teardown (see cng-container.ts). */
+  cngContainer?: StartedCngContainer;
 }
 
 const FAILED = (extra: Partial<SetupDeclarativeClusterResult> = {}): SetupDeclarativeClusterResult => ({
@@ -1216,6 +1219,11 @@ export async function setupDeclarativeCluster(plan: {
   /** CNG cluster: also fetch the couchbase2 connstr so the performer can connect. */
   cng?: boolean;
   /**
+   * CNG as a plain container beside a docker cluster, instead of through the
+   * operator. Only read when `cng` is set. See cng-container.ts.
+   */
+  cngContainer?: CngContainerSetup;
+  /**
    * True when the Kubernetes cluster is shared (e.g. OpenShift/ROSA): CRDs and the
    * admission controller are already installed cluster-wide, so we must not delete and
    * reinstall them — doing so would break other users' clusters running in other namespaces.
@@ -1240,11 +1248,15 @@ export async function setupDeclarativeCluster(plan: {
   purpose: string;
 }, execution: ClusterCommandExecutor = localClusterCommandExecutor(), cycleDir: string = ensureRunDir()): Promise<SetupDeclarativeClusterResult> {
   const cng = plan.cng ?? false;
+  const cngContainer = cng ? plan.cngContainer : undefined;
+  // CNG through the operator (cao deployer, on ROSA or k3d), as opposed to a CNG container
+  // beside an ordinary docker cluster, which needs none of the Kubernetes steps below.
+  const caoCng = cng && cngContainer === undefined;
   // A self-managed Enterprise Analytics cluster is fronted by an nginx load
   // balancer (docker `passive-load-balancer`); its Analytics SDK performer must
   // connect through that single LB host, not the driver's multi-seed node list.
   const loadBalanced = plan.config.docker?.["passive-load-balancer"] === true;
-  const cngTls = cng ? cngPerformerTls(plan.config.cao?.ingress, cngKubernetesBackend()) : undefined;
+  const cngTls = caoCng ? cngPerformerTls(plan.config.cao?.ingress, cngKubernetesBackend()) : undefined;
   const cbdinocluster = await resolveCbdinoclusterCommand(execution, plan.source);
   if (!cbdinocluster) {
     console.error(
@@ -1277,7 +1289,7 @@ export async function setupDeclarativeCluster(plan: {
   // we leave the operator's own ~/.cbdinocluster (and its cluster) alone.
   // On a shared cluster (OpenShift/ROSA) the CRDs are already installed cluster-wide;
   // deleting and reinstalling them would break other users' clusters in other namespaces.
-  if (cng && isRemoteExecution(execution) && !plan.cngSharedCluster) {
+  if (caoCng && isRemoteExecution(execution) && !plan.cngSharedCluster) {
     await installCaoCrdsAndAdmission(execution, cbdinocluster);
   }
 
@@ -1324,7 +1336,7 @@ export async function setupDeclarativeCluster(plan: {
       cbdinocluster,
       decision.cluster.id,
       execution,
-      cng,
+      caoCng,
       undefined,
       loadBalanced,
       reusedPrivateEndpoint,
@@ -1335,7 +1347,7 @@ export async function setupDeclarativeCluster(plan: {
     if (cluster && plan.deployer === "cloud" && plan.config?.columnar) {
       cluster = { ...cluster, capellaAnalytics: true };
     }
-    return {
+    const reused: SetupDeclarativeClusterResult = {
       ...(cluster ? { cluster } : {}),
       allocated: false,
       cbdinocluster,
@@ -1343,6 +1355,9 @@ export async function setupDeclarativeCluster(plan: {
       artifacts: [],
       details: [],
     };
+    return cngContainer
+      ? await withCngContainer(reused, decision.cluster.id, cngContainer, execution, cycleDir, plan.githubCredentials)
+      : reused;
   }
 
   if (decision.action === "recreate") {
@@ -1357,7 +1372,7 @@ export async function setupDeclarativeCluster(plan: {
 
   // Pull the server image before handing off to cbdinocluster — image pull failures are
   // a common cause of long, opaque cbdinocluster timeouts, so surfacing them early helps.
-  if (cng && isRemoteExecution(execution)) {
+  if (caoCng && isRemoteExecution(execution)) {
     const serverVersion = plan.config.nodes[0]?.version;
     if (serverVersion) {
       if (plan.githubCredentials) {
@@ -1373,7 +1388,7 @@ export async function setupDeclarativeCluster(plan: {
     }
   }
 
-  const effectiveDeployer = plan.deployer ?? (cng ? "cao" : "docker");
+  const effectiveDeployer = plan.deployer ?? (caoCng ? "cao" : "docker");
   if (effectiveDeployer === "docker") {
     warnIfDockerNotEnabled(execution);
   }
@@ -1383,14 +1398,70 @@ export async function setupDeclarativeCluster(plan: {
     effectiveDeployer,
     execution,
     cycleDir,
-    cng,
+    caoCng,
     loadBalanced,
     plan.purpose,
     plan.capella?.privateEndpoint !== undefined,
     effectiveDeployer === "cloud" ? (plan.capellaEnvironment ?? DEFAULT_CAPELLA_ENV) : undefined,
     cngTls,
   );
-  return { ...allocated, ...capellaResult };
+  const result = { ...allocated, ...capellaResult };
+  return cngContainer && allocated.clusterId
+    ? await withCngContainer(result, allocated.clusterId, cngContainer, execution, cycleDir, plan.githubCredentials)
+    : result;
+}
+
+/**
+ * Start a CNG container beside a (just allocated or reused) docker cluster, and
+ * point the performer at it. If the gateway doesn't come up, its logs are saved,
+ * it and a cluster this run allocated are removed, and the result loses its
+ * `cluster`, so the run fails.
+ */
+async function withCngContainer(
+  result: SetupDeclarativeClusterResult,
+  clusterId: string,
+  setup: CngContainerSetup,
+  execution: ClusterCommandExecutor,
+  cycleDir: string,
+  githubCredentials: { user: string; token: string } | undefined,
+): Promise<SetupDeclarativeClusterResult> {
+  if (!result.cluster) {
+    return result;
+  }
+  const { cngVersion, cngGatewayLogLevel } = loadEnvironments().defaults;
+  const name = cngContainerName(clusterId);
+  const container: StartedCngContainer = { name, logFile: join(cycleDir, "cng-gateway.log") };
+  try {
+    if (githubCredentials) {
+      await loginToGhcr(execution, githubCredentials, cycleDir);
+    }
+    const started = await startCngContainer(execution, {
+      name,
+      image: cngContainerImage(setup.version ?? cngVersion),
+      cbHost: (result.cluster.defaultHostname.split(",")[0] ?? "").trim().replace(/:\d+$/, ""),
+      username: result.cluster.credentials.username,
+      password: result.cluster.credentials.password,
+      logLevel: setup.logLevel ?? cngGatewayLogLevel,
+    });
+    const tls: CngTls = { cert: started.caCert };
+    console.log(`→ setup-cluster: CNG performer connects over ${started.performerConnectionString} (${describeCngTls(tls)})`);
+    return {
+      ...result,
+      cluster: { ...result.cluster, cng: { performerConnectionString: started.performerConnectionString, tls, container: true } },
+      cngContainer: container,
+    };
+  } catch (err) {
+    console.error(`✗ setup-cluster: the CNG container didn't come up: ${(err as Error).message}`);
+    await disposeCngContainer(execution, container);
+    if (result.allocated && result.clusterId && result.cbdinocluster) {
+      await removeCluster(result.cbdinocluster, result.clusterId, execution);
+    }
+    return FAILED({
+      ...(result.cbdinocluster ? { cbdinocluster: result.cbdinocluster } : {}),
+      ...(result.capellaKeyPool ? { capellaKeyPool: true } : {}),
+      ...(result.capellaCredentials ? { capellaCredentials: true } : {}),
+    });
+  }
 }
 
 if (isMain(import.meta.url)) {

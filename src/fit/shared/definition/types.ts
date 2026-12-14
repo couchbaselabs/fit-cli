@@ -4,6 +4,7 @@
 import type { PortInUsePolicy } from "../../performers/util/performer-port.js";
 import type { PerformerLogLevel } from "../../performers/util/performer-log-level.js";
 import type { CapellaCloudProvider, CbdinoclusterDef } from "../../../cluster/cluster-create/build-cluster-def.js";
+import type { CngContainerSetup } from "../../../cluster/cluster-create/cng-container.js";
 import type { ClusterExistsPolicy } from "../../../cluster/cluster-create/cluster-exists-policy.js";
 import type { JsonValue, PieceData } from "../../../util/non-fit/config-pieces.js";
 
@@ -92,6 +93,12 @@ export interface CbdinoclusterSetup {
   deployer?: string;
   /** When present, this cluster is a Capella cloud cluster. */
   capella?: CapellaClusterSetup;
+  /**
+   * When present, CNG runs as a plain Docker container beside a docker-deployed
+   * cluster, instead of through the operator on ROSA (a `cao` block in `config`).
+   * The two are mutually exclusive. See cng-container.ts.
+   */
+  cngContainer?: CngContainerSetup;
 }
 
 /**
