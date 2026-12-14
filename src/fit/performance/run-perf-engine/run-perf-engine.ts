@@ -45,6 +45,7 @@ import {
   withMeasuredClusterFacts,
   type PerfClusterRest,
 } from "./perf-cluster-rest.js";
+import { expectedWorkloadSecs, judgeStalledStream, STREAM_STALL_TIMEOUT_MS, type StallVerdict } from "./perf-stream-stall.js";
 import { buildPerfRunRecord, PerfMetricsWriter, shouldRecordRun, writePerfRunRecord, writePerfSkipMarker } from "./write-perf-bundle.js";
 
 /**
@@ -58,6 +59,9 @@ const OBSERVABILITY_SAMPLING = 0.0001;
 
 /** How often completed one-second buckets are flushed to disk during a run. */
 const FLUSH_INTERVAL_MS = 1_000;
+
+/** How often the stall watchdog checks whether results are still arriving. */
+const STALL_CHECK_INTERVAL_MS = 1_000;
 
 /** Concurrency used to populate a document pool, matching the Java `DocCreateThread`. */
 const DOC_POOL_CONCURRENCY = 50;
@@ -444,18 +448,51 @@ async function runOne(testSuite: PerfTestSuite, runIndex: number, rest: PerfClus
       console.log(`  ${sink.received} results received, ${Math.round(sink.received / secs)}/sec overall, ${buckets.rows} bucket(s) written`);
     }, 10_000);
 
+    // Not time-limited: a run lasts as long as its workload says. But a stream that stops
+    // delivering results without ending would otherwise be waited on until TCP keepalive
+    // notices (~2h), so a watchdog aborts it after STREAM_STALL_TIMEOUT_MS of silence. It
+    // samples the result count, keeping the receive path untouched.
+    const stall = new AbortController();
+    let lastCount = 0;
+    let lastResultMs = startMs;
+    const watchdog = setInterval(() => {
+      if (sink.received !== lastCount) {
+        lastCount = sink.received;
+        lastResultMs = Date.now();
+      } else if (Date.now() - lastResultMs >= STREAM_STALL_TIMEOUT_MS) {
+        stall.abort();
+        connection.close();
+      }
+    }, STALL_CHECK_INTERVAL_MS);
+
+    let stallVerdict: StallVerdict | undefined;
     try {
-      // Not time-limited: a run lasts as long as its workload says.
-      for await (const result of performer.run(request)) {
+      for await (const result of performer.run(request, { signal: stall.signal })) {
         sink.handle(result);
       }
+    } catch (err) {
+      if (!stall.signal.aborted) throw err;
+      stallVerdict = judgeStalledStream({
+        expectedSecs: expectedWorkloadSecs(settings, operations),
+        startMs,
+        lastResultMs,
+        stallTimeoutMs: STREAM_STALL_TIMEOUT_MS,
+      });
     } finally {
       clearInterval(flush);
       clearInterval(progress);
+      clearInterval(watchdog);
     }
 
+    // Closed even for an incomplete run, so the CSVs hold everything received for inspection.
     const bucketRows = buckets.close();
     const metricRows = metrics.close();
+    if (stallVerdict) {
+      console.log(`  ⚠ ${stallVerdict.message}`);
+      if (!stallVerdict.finished) {
+        throw new Error(stallVerdict.message);
+      }
+    }
     console.log(
       `Performer finished after ${sink.received} result(s) in ${Math.round((Date.now() - startMs) / 1000)}s` +
         ` — ${bucketRows} bucket row(s), ${metricRows} metrics row(s), ${sink.failures} failure(s)`,
