@@ -156,6 +156,21 @@ test("a remove carries no content", () => {
   assert.equal(workload.workload.value.command[0].command.case, "remove");
 });
 
+test("a query becomes a cluster-level query command, with no doc location", () => {
+  const ctx = { settings, api: API.DEFAULT, clusterConnectionId: "cc", newCounterId: counters() };
+  const workload = buildWorkload(ctx, { op: "query", statement: "SELECT 1", bounds: { forSeconds: "$forSeconds" } }, undefined);
+  if (workload.workload.case !== "sdk") throw new Error("expected an sdk workload");
+  const command = workload.workload.value.command[0].command;
+  if (command.case !== "clusterCommand") throw new Error("expected a cluster command");
+  if (command.value.command.case !== "query") throw new Error("expected a query");
+  assert.equal(command.value.command.value.statement, "SELECT 1");
+});
+
+test("a query needs a statement", () => {
+  const ctx = { settings, api: API.DEFAULT, clusterConnectionId: "cc", newCounterId: counters() };
+  assert.throws(() => buildWorkload(ctx, { op: "query" }, undefined), /statement/);
+});
+
 test("a ping becomes a grpc workload, not an sdk one", () => {
   const workload = buildWorkload(
     { settings, api: API.DEFAULT, clusterConnectionId: "cc", newCounterId: counters() },

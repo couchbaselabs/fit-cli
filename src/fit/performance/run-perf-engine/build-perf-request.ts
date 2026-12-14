@@ -23,7 +23,8 @@ import {
 } from "../generated/shared.doc_location_pb.js";
 import { RawJsonTranscoderSchema, TranscoderSchema } from "../generated/shared.transcoders_pb.js";
 import { API } from "../generated/shared.basic_pb.js";
-import { CommandSchema, WorkloadSchema as SdkWorkloadSchema } from "../generated/sdk.workload_pb.js";
+import { ClusterLevelCommandSchema, CommandSchema, WorkloadSchema as SdkWorkloadSchema } from "../generated/sdk.workload_pb.js";
+import { CommandSchema as QueryCommandSchema } from "../generated/sdk.query_pb.js";
 import { GetSchema, InsertSchema, RemoveSchema, ReplaceSchema, UpsertSchema } from "../generated/sdk.kv.commands_pb.js";
 import { InsertOptionsSchema, ReplaceOptionsSchema, UpsertOptionsSchema } from "../generated/sdk.kv.options_pb.js";
 import { CommandSchema as MetaCommandSchema, PingSchema, WorkloadSchema as MetaWorkloadSchema } from "../generated/meta.workload_pb.js";
@@ -56,8 +57,8 @@ export const PERF_KEY_PREFACE = "doc_";
 export const PERF_INITIAL_CONTENT = '{"content":"initial"}';
 export const PERF_UPDATED_CONTENT = '{"content":"updated"}';
 
-/** The six operations a perf TestSuite can name. */
-export type PerfOpName = "insert" | "get" | "remove" | "replace" | "upsert" | "ping";
+/** The operations a perf TestSuite can name. */
+export type PerfOpName = "insert" | "get" | "remove" | "replace" | "upsert" | "ping" | "query";
 
 /** A `$name` reference into the run's variables, or a literal. Numbers are accepted for both. */
 export type PerfScalar = string | number;
@@ -79,6 +80,8 @@ export interface PerfOperation {
   op?: PerfOpName;
   bounds?: PerfBounds;
   docLocation?: PerfDocLocation;
+  /** For `query`: the SQL++ statement, run ad hoc with `cluster.query`. */
+  statement?: string;
   transaction?: { ops: PerfOperation[]; bounds?: PerfBounds };
 }
 
@@ -235,6 +238,16 @@ function sdkCommand(ctx: BuildContext, op: PerfOperation): ReturnType<typeof cre
   }
   if (op.op === "ping") {
     throw new Error("`ping` is not an SDK command");
+  }
+  if (op.op === "query") {
+    if (op.statement === undefined) {
+      throw new Error("A `query` operation needs a `statement`");
+    }
+    const query = create(QueryCommandSchema, { statement: op.statement });
+    return create(CommandSchema, {
+      command: { case: "clusterCommand", value: create(ClusterLevelCommandSchema, { command: { case: "query", value: query } }) },
+      api: ctx.api,
+    });
   }
   if (op.docLocation === undefined) {
     throw new Error(`Operation "${op.op}" needs a docLocation`);
