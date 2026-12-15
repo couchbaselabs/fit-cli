@@ -79,6 +79,10 @@
   'columnar-lite':    { tags: ['columnar', 'functional'], order: 25, presets: ['columnar-func-lite'] },
   'columnar-release': { tags: ['columnar', 'functional'], order: 35, presets: ['columnar-func-release'] },
 
+  'columnar-pe-sanity':  { tags: ['columnar', 'pe', 'functional'], order: 15, presets: ['columnar-pe-func-sanity'] },
+  'columnar-pe-lite':    { tags: ['columnar', 'pe', 'functional'], order: 25, presets: ['columnar-pe-func-lite'] },
+  'columnar-pe-release': { tags: ['columnar', 'pe', 'functional'], order: 35, presets: ['columnar-pe-func-release'] },
+
   // Level 2: per-family, per-type, across that family's clusters.
   // op-capella-func-* is currently excluded as it needs more work to be stable
   'op-multi-func-sanity':  { tags: ['operational', 'functional'], order: 15, presets: ['op-onprem-func-sanity', 'op-cng-func-sanity', /* 'op-capella-func-sanity', 'op-capella-pe-func-sanity' */] },

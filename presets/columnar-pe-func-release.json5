@@ -1,0 +1,90 @@
+// columnar-func-release against a Capella Analytics (cloud) cluster reached over a
+// Private Endpoint (PrivateLink). Identical to columnar-pe-func-lite — kept separate
+// for naming consistency across axes.
+{
+  preset: {
+    order: 30,
+    tags: ['columnar', 'pe', 'functional'],
+  },
+  version: 1,
+  type: 'fit',
+  instances: [
+    {
+      aws: {
+        // Places the instance in the fit-cli VPC's default SG so it can reach the
+        // Capella PrivateLink endpoint, which lands in the same SG.
+        privateEndpoint: {},
+      },
+      setup: {
+        capellaEnvironment: '{{environments.defaults.defaultCapellaEnvironment}}',
+      },
+      clusters: [
+        {
+          clusterConfig: 'cluster-0',
+          sessions: [
+            {
+              performer: {
+                image: '{{PERFORMER_IMAGE}}',
+              },
+              runs: [
+                {
+                  type: 'analytics-functional',
+                  fitConfig: 'fit-config-0',
+                  tests: {
+                    presets: ['all'],
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+  clusterConfigs: [
+    {
+      id: 'cluster-0',
+      cbdinocluster: {
+        config: {
+          columnar: true,
+          nodes: [
+            {
+              count: 4,
+            },
+          ],
+          deployer: 'cloud',
+          cloud: {
+            'cloud-provider': 'aws',
+          },
+        },
+        onClusterExists: 'useExisting',
+        capella: {
+          cloudProvider: 'aws',
+          environment: '{{environments.defaults.defaultCapellaEnvironment}}',
+          privateEndpoint: {},
+        },
+      },
+    },
+  ],
+  fitConfigs: [
+    {
+      id: 'fit-config-0',
+      config: {
+        clusterAccess: {
+          performer: {
+            connectionString: 'couchbases://${defaultHostname}',
+            tls: { insecure: true },
+          },
+        },
+      },
+      // The private endpoint's private DNS hostname has no SRV record.
+      patch: {
+        clusterAccess: {
+          rest: {
+            resolveDnsSrv: false,
+          },
+        },
+      },
+    },
+  ],
+}
