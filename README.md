@@ -129,7 +129,7 @@ For development (from source with Bun):
 
 ## Capella
 When running locally, we use Capella creds from your fit-cli config.  Generally you just need to provide your email address.  We default to the Capella environment set by `defaults.defaultCapellaEnvironment` in environments.json5 (dev).
-When running on CI, the user chooses what Capella environment to use (dev or prod) and we use previously-setup accounts for those. 
+When running on CI, the user chooses what Capella environment to use (stage, dev, etc.) and we use previously-setup accounts for those. 
 cbdinocluster's cloud deployer authenticates with a Capella v4 organization API key.  By default the shared per-environment key is read from AWS Secrets Manager; override it with CAPELLA_API_KEY / CAPELLA_API_SECRET (or `config edit`).  The v2 username/password are still used for custom image deploys, server version changes, and columnar operations.
 
 ## Capabilities

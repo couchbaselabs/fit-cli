@@ -5,7 +5,7 @@
  *   - externalServices: settings for the services fit-cli starts itself, e.g. the otel stack
  *   - testSets: the test set each preset tier runs (see TestSets)
  *   - perf: FIT/PERF settings shared by the perf presets (see PerfDefaults)
- *   - capella: control-plane endpoint + org id per Capella environment (dev/prod)
+ *   - capella: control-plane endpoint + org id per Capella environment (dev/stage/…)
  *   - results: the hosted results host per results environment (dev/prod/…), which
  *     serves both the Postgres DB and the results UI.
  *
@@ -253,7 +253,7 @@ export function loadEnvironments(path: string = DEFAULT_ENVIRONMENTS_PATH): Envi
   return parsed;
 }
 
-/** The configured Capella environment names (e.g. ["dev", "prod"]). */
+/** The configured Capella environment names (e.g. ["dev", "stage"]). */
 export function capellaEnvironmentNames(environments: EnvironmentsFile = loadEnvironments()): string[] {
   return Object.keys(environments.capella);
 }
