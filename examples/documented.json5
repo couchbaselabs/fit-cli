@@ -32,6 +32,8 @@
       // override and force every instance onto localhost.
       // aws: {},
       // aws: { instanceType: 'c5.4xlarge' },
+      // cpuModel relaunches the box until its CPU model name contains this (perf runs use it):
+      // aws: { instanceType: 'c5.4xlarge', cpuModel: '8275CL' },
       localhost: {},
       clusters: [
         {

@@ -173,11 +173,13 @@ export async function resolveExecutionGroupTarget(
     // default for this run's purpose (functional/situational/perf).
     const instanceType = (instance.kind === "aws" ? instance.instanceType : undefined) ?? resolveCloudInstanceType(purpose);
     const privateEndpoint = instance.kind === "aws" ? instance.privateEndpoint : undefined;
+    const cpuModel = instance.kind === "aws" ? instance.cpuModel : undefined;
     const provisioned = await provisionFitInstance({
       instanceIndex: executionGroupIndex,
       instanceType,
       interactive,
       ...(privateEndpoint !== undefined ? { privateEndpoint } : {}),
+      ...(cpuModel !== undefined ? { cpuModel } : {}),
     });
     const teardown: ExecutionTargetTeardown = {
       kind: "remote",

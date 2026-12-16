@@ -143,6 +143,11 @@ export type PrivateEndpointSetup = Record<string, never>;
 export interface AwsInstanceSetup {
   instanceType?: string;
   privateEndpoint?: PrivateEndpointSetup;
+  /**
+   * Only run on a box whose CPU model name contains this, e.g. "8275CL". One instance type
+   * can land on several CPU generations; a box on another is replaced by a fresh launch.
+   */
+  cpuModel?: string;
 }
 
 /**

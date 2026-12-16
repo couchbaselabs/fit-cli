@@ -316,11 +316,15 @@ function validatePrivateEndpointSetup(value: unknown, path: string): PrivateEndp
 
 function validateAwsInstance(value: unknown, path: string): AwsInstanceSetup {
   const record = value === null ? {} : requireRecord(value, path);
-  rejectUnknown(record, ["instanceType", "privateEndpoint"], path);
+  rejectUnknown(record, ["instanceType", "privateEndpoint", "cpuModel"], path);
   const aws: AwsInstanceSetup = {};
   const instanceType = validateOptionalString(record, "instanceType", `${path}.instanceType`);
   if (instanceType !== undefined) {
     aws.instanceType = instanceType;
+  }
+  const cpuModel = validateOptionalString(record, "cpuModel", `${path}.cpuModel`);
+  if (cpuModel !== undefined) {
+    aws.cpuModel = cpuModel;
   }
   if (record["privateEndpoint"] !== undefined) {
     aws.privateEndpoint = validatePrivateEndpointSetup(record["privateEndpoint"], `${path}.privateEndpoint`);

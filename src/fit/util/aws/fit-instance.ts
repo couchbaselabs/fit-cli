@@ -7,7 +7,7 @@
  *
  * Run on its own (provisions a box and prints how to reach it — does NOT
  * terminate it, so you can poke at it; tear it down with the printed command):
- *   bun src/fit/util/aws/fit-instance.ts
+ *   bun src/fit/util/aws/fit-instance.ts [--type <instance-type>] [--cpu-model <substring>]
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -110,6 +110,32 @@ export interface ProvisionOptions {
    * so it can reach a Capella PrivateLink endpoint, which lands in the same SG.
    */
   privateEndpoint?: PrivateEndpointSetup;
+  /**
+   * Only accept a box whose CPU model name contains this (e.g. "8275CL"): any other is
+   * terminated and replaced, up to {@link CPU_MODEL_MAX_LAUNCHES} launches.
+   */
+  cpuModel?: string;
+}
+
+/**
+ * How many boxes to launch looking for a required CPU model before giving up. On a c5.4xlarge
+ * in Dec 2026 between 10% and 80% of launches were Cascade Lake, so this allows for a bad day.
+ */
+export const CPU_MODEL_MAX_LAUNCHES = 12;
+
+/** Whether a /proc/cpuinfo model name satisfies a required model (a case-insensitive substring). */
+export function cpuModelMatches(model: string | undefined, required: string): boolean {
+  return model !== undefined && model.toLowerCase().includes(required.toLowerCase());
+}
+
+/** The box's CPU model name, or undefined if it can't be read. */
+async function readCpuModel(target: SsmTarget): Promise<string | undefined> {
+  try {
+    const line = await target.capture("sh", ["-c", "grep -m1 'model name' /proc/cpuinfo"], undefined, { display: "read the CPU model" });
+    return line.split(":").slice(1).join(":").trim() || undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -177,39 +203,67 @@ export async function provisionFitInstance(options: ProvisionOptions = {}): Prom
 
   let instanceId: string | undefined;
   try {
-    instanceId = await createInstance(
-      {
-        amiId,
-        instanceType,
-        securityGroupId,
-        additionalSecurityGroupIds,
-        subnetId: AWS_SUBNET_ID,
-        ...(ssmInstanceProfileName ? { iamInstanceProfileName: ssmInstanceProfileName } : {}),
-        tags: {
-          Name: fitInstanceName(creatorTag),
-          [FIT_OWNER_TAG.key]: FIT_OWNER_TAG.value,
-          "created-by": creatorTag,
-          "fit-cli-launch-id": launchId,
+    let target: SsmTarget | undefined;
+    let info: Awaited<ReturnType<typeof describeInstance>> | undefined;
+    let address: string | undefined;
+    for (let attempt = 1; target === undefined; attempt++) {
+      instanceId = await createInstance(
+        {
+          amiId,
+          instanceType,
+          securityGroupId,
+          additionalSecurityGroupIds,
+          subnetId: AWS_SUBNET_ID,
+          ...(ssmInstanceProfileName ? { iamInstanceProfileName: ssmInstanceProfileName } : {}),
+          tags: {
+            Name: fitInstanceName(creatorTag),
+            [FIT_OWNER_TAG.key]: FIT_OWNER_TAG.value,
+            "created-by": creatorTag,
+            "fit-cli-launch-id": launchId,
+          },
+          blockDeviceMappings: fitBlockDeviceMappings(),
         },
-        blockDeviceMappings: fitBlockDeviceMappings(),
-      },
-    );
-    console.log(`  launched ${instanceId}, waiting for it to start...`);
-    await waitForInstanceRunning(instanceId);
+      );
+      console.log(`  launched ${instanceId}, waiting for it to start...`);
+      await waitForInstanceRunning(instanceId);
 
-    const info = await describeInstance(instanceId);
-    const address = info?.publicDns || info?.publicIp;
-    if (!address) {
-      throw new Error(`Instance ${instanceId} is running but has no public address.`);
+      info = await describeInstance(instanceId);
+      address = info?.publicDns || info?.publicIp;
+      if (!address) {
+        throw new Error(`Instance ${instanceId} is running but has no public address.`);
+      }
+
+      process.stdout.write("  waiting for SSM to register...");
+      if (!(await waitForSsmReady(instanceId))) {
+        throw new Error(`Timed out waiting for ${instanceId} to register with SSM.`);
+      }
+      console.log(" ready");
+
+      const candidate = new SsmTarget(instanceId, FIT_INSTANCE_USER);
+      if (options.cpuModel === undefined) {
+        target = candidate;
+        break;
+      }
+      const model = await readCpuModel(candidate);
+      if (cpuModelMatches(model, options.cpuModel)) {
+        console.log(`  CPU is ${model}, as required`);
+        target = candidate;
+        break;
+      }
+      // EC2 can't be asked for a CPU model, so a box on the wrong hardware is swapped for another.
+      console.log(`  CPU is ${model ?? "unknown"}, not the required "${options.cpuModel}": terminating it and launching another (attempt ${attempt}/${CPU_MODEL_MAX_LAUNCHES})`);
+      await terminateInstance(instanceId);
+      instanceId = undefined;
+      if (attempt >= CPU_MODEL_MAX_LAUNCHES) {
+        throw new Error(
+          `No ${instanceType} with a "${options.cpuModel}" CPU after ${CPU_MODEL_MAX_LAUNCHES} launches. ` +
+            `EC2's hardware mix shifts over time, so a rerun may get one; or drop aws.cpuModel to run on whatever comes up.`,
+        );
+      }
     }
-
-    process.stdout.write("  waiting for SSM to register...");
-    if (!(await waitForSsmReady(instanceId))) {
-      throw new Error(`Timed out waiting for ${instanceId} to register with SSM.`);
+    if (instanceId === undefined || address === undefined || target === undefined) {
+      throw new Error("unreachable: provisioning loop exited without an instance");
     }
-    console.log(" ready");
-
-    const target = new SsmTarget(instanceId, FIT_INSTANCE_USER);
     // A fresh box's clock can be off until chrony's first sync settles, which is enough to trip
     // tests with a tight elapsed-time margin (see forceNtpSync's doc comment). Best-effort: never
     // blocks provisioning on failure.
@@ -257,7 +311,26 @@ export async function provisionFitInstance(options: ProvisionOptions = {}): Prom
 
 if (isMain(import.meta.url)) {
   runCli(async () => {
-    const provisioned = await provisionFitInstance();
+    const args = process.argv.slice(2);
+    if (args.includes("--help") || args.includes("-h")) {
+      console.log(
+        "Provision a FIT EC2 instance and leave it running.\n\n" +
+          "Usage: bun src/fit/util/aws/fit-instance.ts [--type <instance-type>] [--cpu-model <substring>]\n\n" +
+          "  --type       Instance type (default: fit-cli's default).\n" +
+          "  --cpu-model  Relaunch until the box's CPU model name contains this, e.g. 8275CL.",
+      );
+      process.exit(0);
+    }
+    const flag = (name: string): string | undefined => {
+      const at = args.indexOf(name);
+      return at === -1 ? undefined : args[at + 1];
+    };
+    const instanceType = flag("--type");
+    const cpuModel = flag("--cpu-model");
+    const provisioned = await provisionFitInstance({
+      ...(instanceType !== undefined ? { instanceType } : {}),
+      ...(cpuModel !== undefined ? { cpuModel } : {}),
+    });
     console.log(`\nLeaving it running. Terminate when done with:`);
     console.log(`  ${terminateInstanceCommand(provisioned.instanceId)}`);
     return { artifacts: provisioned.artifacts, details: provisioned.details };

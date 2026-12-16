@@ -51,6 +51,14 @@ test("parses a minimal nested functional definition", () => {
   assert.equal(def.instances[0]?.clusters[0]?.sessions[0]?.runs[0]?.type, "functional");
 });
 
+test("parses an aws instance's cpuModel and rejects a non-string one", () => {
+  const def = FUNCTIONAL.replace("instanceType: c5.4xlarge", "instanceType: c5.4xlarge\n      cpuModel: 8275CL");
+  const parsed = parseDefinition(def);
+  assert.ok(parsed.instances[0] && "aws" in parsed.instances[0]);
+  assert.deepEqual(parsed.instances[0].aws, { instanceType: "c5.4xlarge", cpuModel: "8275CL" });
+  assert.throws(() => parseDefinition(FUNCTIONAL.replace("instanceType: c5.4xlarge", "instanceType: c5.4xlarge\n      cpuModel: 8275")), InvalidDefinitionError);
+});
+
 test("parses a gcp instance", () => {
   const def = FUNCTIONAL.replace("- aws:\n      instanceType: c5.4xlarge", "- gcp:\n      instanceType: n2-standard-8");
   const parsed = parseDefinition(def);

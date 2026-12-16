@@ -46,6 +46,8 @@ import {
   type PerfClusterRest,
 } from "./perf-cluster-rest.js";
 import { expectedWorkloadSecs, judgeStalledStream, STREAM_STALL_TIMEOUT_MS, type StallVerdict } from "./perf-stream-stall.js";
+import { readHostDebugItems } from "./host-facts.js";
+import type { DebugLink } from "../../../cluster/cluster-create/capella-debug-links.js";
 import { buildPerfRunRecord, PerfMetricsWriter, shouldRecordRun, writePerfRunRecord, writePerfSkipMarker } from "./write-perf-bundle.js";
 
 /**
@@ -393,6 +395,9 @@ export async function runPerfEngine(configured: PerfTestSuite, options: RunPerfE
       `${cluster.cpuCount} CPU(s), memory ${cluster.memory}MB`,
   );
   const testSuite: PerfTestSuite = { ...configured, connections: { ...configured.connections, cluster } };
+  // Read here for the same reason: this is the machine actually measured on.
+  const hostItems = await readHostDebugItems();
+  console.log(`Host facts for the run record: ${hostItems.map((item) => `${item.label} ${item.description}`).join(", ") || "none readable"}`);
 
   if (!options.skipClusterSetup) {
     await recreateBucket(rest, {
@@ -407,12 +412,18 @@ export async function runPerfEngine(configured: PerfTestSuite, options: RunPerfE
 
   const outcomes: PerfEngineRunOutcome[] = [];
   for (let runIndex = 0; runIndex < testSuite.runs.length; runIndex++) {
-    outcomes.push(await runOne(testSuite, runIndex, rest, workingDir));
+    outcomes.push(await runOne(testSuite, runIndex, rest, workingDir, hostItems));
   }
   return { runs: outcomes };
 }
 
-async function runOne(testSuite: PerfTestSuite, runIndex: number, rest: PerfClusterRest, workingDir: string): Promise<PerfEngineRunOutcome> {
+async function runOne(
+  testSuite: PerfTestSuite,
+  runIndex: number,
+  rest: PerfClusterRest,
+  workingDir: string,
+  hostItems: readonly DebugLink[],
+): Promise<PerfEngineRunOutcome> {
   const run = testSuite.runs[runIndex];
   const operations = run.operations as PerfOperation[];
   const settings = mergeSettings(testSuite, runIndex);
@@ -534,7 +545,7 @@ async function runOne(testSuite: PerfTestSuite, runIndex: number, rest: PerfClus
     );
 
     if (shouldRecordRun(operations)) {
-      const record = buildPerfRunRecord(testSuite, runIndex, performerVer.value);
+      const record = buildPerfRunRecord(testSuite, runIndex, performerVer.value, hostItems);
       writePerfRunRecord(join(outputDir, "run.json5"), record);
       console.log(`Wrote ${join(outputDir, "run.json5")}`);
     } else {
