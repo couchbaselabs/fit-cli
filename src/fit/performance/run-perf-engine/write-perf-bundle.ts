@@ -6,12 +6,14 @@
  * which is both what the perf UI reads and the key the results pipeline dedups on. Its shape
  * is a contract with data already recorded, so it is assembled key for key: the four keys
  * jenkins-sdk wrote (cluster, impl, workload, vars), plus `runner`, which only fit-cli writes
- * and which marks the datapoint as one of its own (see {@link PerfRunner}).
+ * and which marks the datapoint as one of its own (see {@link PerfRunner}). And `debug`, which
+ * starts with the host facts (see host-facts.ts) and is not part of a datapoint's identity.
  */
 import { closeSync, existsSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { escapeCsv, isoSecond } from "./perf-buckets.js";
 import type { PerfRunner, PerfTestSuite } from "../run-perf-driver/run-perf-driver.js";
+import type { DebugLink } from "../../../cluster/cluster-create/capella-debug-links.js";
 
 export const METRICS_CSV_HEADER = "timestamp,timeSinceStartSecs,metrics";
 
@@ -61,6 +63,8 @@ export interface PerfRunRecord {
     impl: unknown;
     workload: Record<string, unknown>;
     vars: Record<string, unknown>;
+    /** Not part of a datapoint's identity. fit-cli appends its links here later. */
+    debug?: { items: DebugLink[] };
   };
 }
 
@@ -73,7 +77,12 @@ export interface PerfRunRecord {
  *
  * `performerVer` is the value the engine picked for this run, see `pickPerformerVer` in run-perf-engine.ts.
  */
-export function buildPerfRunRecord(testSuite: PerfTestSuite, runIndex: number, performerVer: number): PerfRunRecord {
+export function buildPerfRunRecord(
+  testSuite: PerfTestSuite,
+  runIndex: number,
+  performerVer: number,
+  hostItems: readonly DebugLink[] = [],
+): PerfRunRecord {
   const run = testSuite.runs[runIndex];
 
   const cluster: Record<string, unknown> = { ...testSuite.connections.cluster };
@@ -98,7 +107,14 @@ export function buildPerfRunRecord(testSuite: PerfTestSuite, runIndex: number, p
 
   return {
     runUuid: run.uuid,
-    forDatabase: { ...(testSuite.runner ? { runner: testSuite.runner } : {}), cluster, impl: testSuite.impl, workload, vars },
+    forDatabase: {
+      ...(testSuite.runner ? { runner: testSuite.runner } : {}),
+      cluster,
+      impl: testSuite.impl,
+      workload,
+      vars,
+      ...(hostItems.length > 0 ? { debug: { items: [...hostItems] } } : {}),
+    },
   };
 }
 

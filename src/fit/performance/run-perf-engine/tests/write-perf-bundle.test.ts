@@ -14,6 +14,7 @@ import { parseBucketsCsv, parseMetricsCsv, parseRunJson5 } from "../../../ingest
 import { BUCKETS_CSV_HEADER, formatBucketRow, isoSecond, summariseBucket } from "../perf-buckets.js";
 import { METRICS_CSV_HEADER, PERF_SKIPPED_MARKER, readPerfSkipMarker, writePerfSkipMarker } from "../write-perf-bundle.js";
 import { bundleDirName } from "../../run-perf-driver/run-perf-driver.js";
+import { perfIdentity } from "../../../ingest/perf-identity.js";
 
 const testSuite: PerfTestSuite = {
   impl: { language: "Java", version: "main", image: { revision: "abc123", created: "2026-08-06T15:03:20.363Z" } },
@@ -287,4 +288,12 @@ test("the skip marker round-trips its reason, and tolerates a damaged file", () 
   assert.equal(readPerfSkipMarker(dir), "no cap");
   writeFileSync(join(dir, PERF_SKIPPED_MARKER), "not json");
   assert.equal(readPerfSkipMarker(dir), "skipped by the perf engine");
+});
+
+test("buildPerfRunRecord records host facts as debug items, outside the identity keys", () => {
+  assert.equal(buildPerfRunRecord(testSuite, 0, 1).forDatabase.debug, undefined);
+  const items = [{ label: "Host CPU model", description: "Xeon 8124M (stepping 4)" }];
+  const record = buildPerfRunRecord(testSuite, 0, 1, items);
+  assert.deepEqual(record.forDatabase.debug, { items });
+  assert.deepEqual(perfIdentity(record.forDatabase), perfIdentity(buildPerfRunRecord(testSuite, 0, 1).forDatabase));
 });

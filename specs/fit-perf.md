@@ -34,6 +34,11 @@ A transaction workload is skipped, not failed, when the performer doesn't advert
 Only that run is skipped; the session's other workloads still run. Nothing is uploaded for it, and the GHA job gets a notice saying why.
 jenkins-sdk likewise only scheduled write transactions for Java, Go and C++. The C++ performer runs them fine but doesn't advertise the cap, so its txn runs are skipped until it does.
 
+# Hardware
+Most run-to-run variance turned out to be per box, not per run, and mostly down to which CPU the box got: a c5.4xlarge lands on a Skylake 8124M or a Cascade Lake 8275CL, and the 8124M is ~7-8% slower on every SDK.
+So the perf presets set `aws.cpuModel: "8275CL"`, and fit-cli terminates and relaunches a box until it gets one.
+Each run also records the box's CPU model, microcode and EC2 instance in its `debug` items, which aren't part of a datapoint's identity.
+
 # Observability
 The performer sends OpenTelemetry traces, sampled at 0.01%, to the box's own otel stack, the same one functional runs use.
 It sends no metrics. That matches how the jenkins-sdk history was measured, and with metrics on, the Java SDK's per-operation histograms cost a KV workload about 5%.

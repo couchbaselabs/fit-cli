@@ -61,7 +61,7 @@ export type { ResolvedFitConfig } from "./types.js";
 export type { PrivateEndpointSetup } from "./types.js";
 
 export type ResolvedInstance =
-  | { kind: "aws"; instanceType?: string; privateEndpoint?: PrivateEndpointSetup }
+  | { kind: "aws"; instanceType?: string; privateEndpoint?: PrivateEndpointSetup; cpuModel?: string }
   | { kind: "gcp"; instanceType?: string; privateEndpoint?: PrivateEndpointSetup }
   | { kind: "localhost" };
 
@@ -71,6 +71,7 @@ export function resolveInstance(instance: InstanceLifetime): ResolvedInstance {
       kind: "aws",
       ...(instance.aws.instanceType !== undefined ? { instanceType: instance.aws.instanceType } : {}),
       ...(instance.aws.privateEndpoint !== undefined ? { privateEndpoint: instance.aws.privateEndpoint } : {}),
+      ...(instance.aws.cpuModel !== undefined ? { cpuModel: instance.aws.cpuModel } : {}),
     };
   }
   if ("gcp" in instance) {

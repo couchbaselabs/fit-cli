@@ -231,7 +231,10 @@
 
     // A c5.4xlarge: 16 vCPUs, 32GB. Pinned rather than left to fit-cli's default instance
     // type, which FIT_EC2_INSTANCE_TYPE can change.
-    aws: { instanceType: "c5.4xlarge" },
+    // A c5.4xlarge lands on a Skylake 8124M or a Cascade Lake 8275CL, and the 8124M measures
+    // ~7-8% slower on every SDK: most of the box-to-box variance. So boxes are relaunched until
+    // they get the 8275CL. Not part of a datapoint's identity (yet: see driverVer).
+    aws: { instanceType: "c5.4xlarge", cpuModel: "8275CL" },
 
     // The cbdinocluster `docker` block: 28GB for the data service, leaving 4GB of the 32GB
     // box for the driver and performer. The engine gives the whole quota to the bucket.
