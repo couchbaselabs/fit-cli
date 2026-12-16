@@ -4,7 +4,8 @@
     tags: ['onprem', 'performance'],
   },
   // Produces datapoints for the perf UI's standard charts: every run here records the same
-  // parameters as the existing FIT/PERF history (see environments.json5 `perf`).
+  // parameters as the existing FIT/PERF history, except performerVer for some SDKs
+  // (see environments.json5 `perf`).
   version: 1,
   type: 'fit',
   instances: [

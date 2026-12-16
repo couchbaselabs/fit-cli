@@ -9,6 +9,7 @@ import {
   generatePreset,
   groupPresetsByTag,
   parseGeneratePresetArgs,
+  performerVerForSdk,
   presetDescriptions,
   presetUsesAnalyticsDriver,
   resolveEnvironmentsPlaceholders,
@@ -18,6 +19,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import JSON5 from "json5";
+import { loadDefinition } from "../../../shared/definition/parse-definition.js";
 
 test("parseGeneratePresetArgs derives sdk from performer image and accepts output", () => {
   const args = parseGeneratePresetArgs([
@@ -500,4 +502,50 @@ test("generatePreset bakes an env-override into the written capella situational 
 
   const written = readFileSync(outputPath, "utf8");
   assert.match(written, /7\.2/);
+});
+
+/** Generate a preset, load it with the real definition parser, and return each perf run's `performerVer`. */
+async function generatedPerformerVers(type: string, image: string, envOverrides?: Record<string, string>): Promise<unknown[]> {
+  const outputPath = join(mkdtempSync(join(tmpdir(), "fit-generate-preset-")), "generated.yaml");
+  await generatePreset({ type, image, outputPath, envOverrides });
+  return loadDefinition(outputPath)
+    .instances.flatMap((instance) => instance.clusters ?? [])
+    .flatMap((cluster) => cluster.sessions)
+    .flatMap((session) => session.runs)
+    .map((run) => (run.type === "performance" ? run.performance.performerVer : undefined));
+}
+
+test("generatePreset records the performerVer of the performer image's SDK in every perf run", async () => {
+  assert.deepEqual(await generatedPerformerVers("op-onprem-perf-lite", "dotnet-fit-performer:main"), [2, 2, 2, 2]);
+  assert.deepEqual(await generatedPerformerVers("op-onprem-perf-sanity", "dotnet-fit-performer:main"), [2]);
+  assert.deepEqual(await generatedPerformerVers("op-onprem-perf-lite", "java-fit-performer:main"), [1, 1, 1, 1]);
+  assert.deepEqual(await generatedPerformerVers("op-onprem-perf-sanity", "java-fit-performer:main"), [1]);
+});
+
+test("generatePreset prefers an env-override over the SDK's performerVer, and writes it as a number", async () => {
+  assert.deepEqual(
+    await generatedPerformerVers("op-onprem-perf-lite", "dotnet-fit-performer:3.10.2", { "perf.performerVer": "1" }),
+    [1, 1, 1, 1],
+  );
+});
+
+test("performerVerForSdk falls back to the default for an SDK with no value of its own", () => {
+  const perf = { performerVer: 1, performerVerBySdk: { dotnet: 2 } };
+  assert.equal(performerVerForSdk(perf, "dotnet"), 2);
+  assert.equal(performerVerForSdk(perf, "analytics-dotnet"), 1);
+});
+
+test("resolveEnvironmentsPlaceholders gives an override of a number the number type", () => {
+  const resolved = resolveEnvironmentsPlaceholders(`{ driverVer: '{{environments.perf.driverVer}}' }`, { "perf.driverVer": "7" }, STUB_LOOKUP);
+  assert.deepEqual(JSON5.parse(resolved), { driverVer: 7 });
+});
+
+test("a non-numeric override of a number is rejected", () => {
+  for (const value of ["two", "", "0x10"]) {
+    assert.throws(() => validateEnvOverrides({ "perf.performerVer": value }), /"perf\.performerVer" must be a number/);
+    assert.throws(
+      () => resolveEnvironmentsPlaceholders(`{ driverVer: '{{environments.perf.driverVer}}' }`, { "perf.driverVer": value }, STUB_LOOKUP),
+      /"perf\.driverVer" must be a number/,
+    );
+  }
 });

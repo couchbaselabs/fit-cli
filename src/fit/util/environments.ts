@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import JSON5 from "json5";
 import type { CbdinoclusterSourceGit } from "../shared/definition/types.js";
 import type { JsonValue } from "../../util/non-fit/config-pieces.js";
+import type { SdkValue } from "../../util/sdk/sdks.js";
 
 export interface CapellaEnvironment {
   endpoint?: string | null;
@@ -154,7 +155,10 @@ export interface Defaults {
  */
 export interface PerfDefaults {
   driverVer: number;
+  /** The default for every SDK that `performerVerBySdk` does not name. */
   performerVer: number;
+  /** The SDKs whose performer changed in a way that makes older results incomparable. */
+  performerVerBySdk: Partial<Record<SdkValue, number>>;
   /** The perf presets' `aws` instance block, matching the box FIT/PERF has always used. */
   aws: { instanceType: string };
   /** The perf presets' cbdinocluster `docker` block, e.g. `{ "kv-memory": 28000 }`. */

@@ -220,10 +220,19 @@
 
   // FIT/PERF settings shared by the perf presets that are meant to land on the perf UI's
   // standard charts. Every value here is part of a datapoint's identity, so these match what
-  // the existing history records (and the UI's DEFAULT_QUERY_VARS) exactly.
+  // the existing history records (and the UI's DEFAULT_QUERY_VARS) exactly. The exception is
+  // performerVerBySdk, which starts a new baseline for the SDKs it names.
   perf: {
     driverVer: 6,
     performerVer: 1,
+
+    // The performerVer of each SDK that differs from the default above. Bump an SDK here when a
+    // change to its performer makes new results incomparable with older ones. An image built
+    // before the bump needs --env-override perf.performerVer=1 (or whichever value it had).
+    performerVerBySdk: {
+      // couchbase-net-client commit e0d8eb0bb halves the performer's CPU per KV operation.
+      dotnet: 2,
+    },
 
     // The machine and cluster resources are deliberately the ones FIT/PERF has always been
     // measured on (jenkins-sdk's fit-perf-scheduled), so new numbers compare with the history.

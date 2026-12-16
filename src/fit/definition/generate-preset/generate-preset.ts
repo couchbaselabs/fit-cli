@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import JSON5 from "json5";
 import { printFileContent } from "../../../util/non-fit/fit-cli-log.js";
 import { resolveOutputFormat } from "../../util/config.js";
-import { analysePerformerImage, performerImageShortName } from "../../performers/util/performer-image.js";
+import { analysePerformerImage, parsePerformerImage, performerImageShortName } from "../../performers/util/performer-image.js";
 import {
   formatFitDefinition,
   writeFitDefinition,
@@ -21,7 +21,8 @@ import { describeDefinition } from "../../shared/definition/generate-desc.js";
 import type { FitDefinition } from "../../shared/definition/types.js";
 import { printDefinitionRunGuidance } from "../../shared/definition/run-guidance.js";
 import { pushGist, type GistVisibility } from "../../shared/definition/push-gist.js";
-import { loadEnvironments } from "../../util/environments.js";
+import { loadEnvironments, type PerfDefaults } from "../../util/environments.js";
+import type { SdkValue } from "../../../util/sdk/sdks.js";
 
 /** `presets/tags.json5` holds tag metadata, not a preset — never treat it as one. */
 const TAGS_FILENAME = "tags.json5";
@@ -421,6 +422,31 @@ function lookupEnvironmentsPath(dotPath: string): unknown {
   return cursor;
 }
 
+/** The `performerVer` a perf run of this SDK records. */
+export function performerVerForSdk(
+  perf: Pick<PerfDefaults, "performerVer" | "performerVerBySdk">,
+  sdk: SdkValue,
+): number {
+  return perf.performerVerBySdk[sdk] ?? perf.performerVer;
+}
+
+/**
+ * Give an `--env-override` value the type of the `environments.json5` value it replaces.
+ * A number stays a number, because the definition parser rejects a quoted one. Any other
+ * value is used as the raw string, so the version `8.0` does not become the number 8.
+ */
+function typedEnvOverride(dotPath: string, existing: unknown, override: string): string | number {
+  if (typeof existing !== "number") {
+    return override;
+  }
+  if (!/^-?\d+(\.\d+)?$/.test(override)) {
+    throw new Error(
+      `--env-override "${dotPath}" must be a number because its value in environments.json5 is a number, but got ${JSON.stringify(override)}.`,
+    );
+  }
+  return Number(override);
+}
+
 /**
  * Validate `--env-override` dot-paths against `environments.json5`, so a typo
  * (`defualts.clusterVersion`) fails loudly rather than silently doing nothing.
@@ -430,9 +456,11 @@ function lookupEnvironmentsPath(dotPath: string): unknown {
  * that use different keys (`defaults.clusterVersion` on-prem vs
  * `defaults.capellaClusterVersion` on Capella), so an override that no-ops for
  * some members of the group is expected, not an error.
+ *
+ * An override of a number must also be a number.
  */
 export function validateEnvOverrides(envOverrides: Record<string, string>): void {
-  for (const dotPath of Object.keys(envOverrides)) {
+  for (const [dotPath, override] of Object.entries(envOverrides)) {
     const existing = lookupEnvironmentsPath(dotPath);
     if (existing === undefined) {
       throw new Error(
@@ -445,6 +473,7 @@ export function validateEnvOverrides(envOverrides: Record<string, string>): void
         `--env-override "${dotPath}" must target a string or number in environments.json5, but it is: ${JSON.stringify(existing)}.`,
       );
     }
+    typedEnvOverride(dotPath, existing, override);
   }
 }
 
@@ -495,8 +524,7 @@ export function assertEnvOverridesUsed(types: PresetType[], envOverrides: Record
  * editing `environments.json5`. The resolved value is baked into the generated
  * definition file, so the run stays reproducible from that file alone.
  *
- * Override values are substituted as raw strings, never JSON-parsed: version
- * strings like `8.0` must stay `"8.0"` rather than becoming the number 8.
+ * An override takes the type of the value it replaces, see {@link typedEnvOverride}.
  *
  * A quoted string that is *only* a placeholder, e.g. `'{{environments.perf.kvVariables}}'`,
  * is replaced by the value itself, quotes and all — so it can carry a number, boolean or
@@ -510,11 +538,11 @@ export function resolveEnvironmentsPlaceholders(
   lookup: (dotPath: string) => unknown = lookupEnvironmentsPath,
 ): string {
   const resolve = (match: string, dotPath: string): unknown => {
+    const value = lookup(dotPath);
     const override = envOverrides[dotPath];
     if (override !== undefined) {
-      return override;
+      return typedEnvOverride(dotPath, value, override);
     }
-    const value = lookup(dotPath);
     if (value === undefined) {
       throw new Error(`Unknown environments.json5 path in preset placeholder: ${match}`);
     }
@@ -535,9 +563,14 @@ export function resolveEnvironmentsPlaceholders(
 /**
  * Fill the `{{PERFORMER_IMAGE}}` and `{{environments.*}}` placeholders and
  * return a parsed FitDefinition. `image` is the short-form `<sdk>-fit-performer:<tag>`.
+ * The image also decides `{{environments.perf.performerVer}}`, as that value depends on the SDK.
  */
 function applyPresetParams(template: string, image: string, envOverrides: Record<string, string> = {}): FitDefinition {
-  const filled = resolveEnvironmentsPlaceholders(template.replace(/\{\{PERFORMER_IMAGE\}\}/g, image), envOverrides);
+  const lookup = (dotPath: string): unknown =>
+    dotPath === "perf.performerVer"
+      ? performerVerForSdk(loadEnvironments().perf, parsePerformerImage(image).sdk.value)
+      : lookupEnvironmentsPath(dotPath);
+  const filled = resolveEnvironmentsPlaceholders(template.replace(/\{\{PERFORMER_IMAGE\}\}/g, image), envOverrides, lookup);
   const definition = JSON5.parse<FitDefinition & { preset?: unknown }>(filled);
   delete definition.preset;
   // `preset.description` above is menu-only and already stripped; this is the separate,
@@ -564,8 +597,8 @@ export interface GeneratePresetArgs {
   /**
    * `environments.json5` overrides applied *during* template substitution, keyed by
    * the same dot-path the preset's `{{environments.<dot.path>}}` placeholder uses, e.g.
-   * `{ "defaults.clusterVersion": "7.6-stable" }`. Unlike `overrides`, values are used
-   * verbatim (a version like `8.0` must not be JSON-parsed into a number).
+   * `{ "defaults.clusterVersion": "7.6-stable" }`. Unlike `overrides`, values are not
+   * JSON-parsed. Each takes the type of the value it replaces, so a version like `8.0` stays a string.
    */
   envOverrides?: Record<string, string>;
 }

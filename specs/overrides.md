@@ -20,6 +20,13 @@ fit run preset op-capella-sit-lite --env-override defaults.cbdinoclusterVersion=
 fit run preset op-onprem-func-lite --performer java-fit-performer:main --env-override defaults.clusterVersion=7.6-stable --env-override defaults.nextClusterVersion=7.6-stable
 ```
 
+# Older performer images in FIT/PERF
+Run a .NET image built before its `performerVer` went to 2:
+```
+fit run preset op-onprem-perf-lite --performer dotnet-fit-performer:3.10.2 --env-override perf.performerVer=1
+```
+The preset records the current `performerVer` of the SDK, so without the override the results of the older performer land among results they do not compare with.
+
 # transactions-fit-performer
 Use a Gerrit changeset:
 ```
