@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildPerfRunRecord, shouldRecordRun } from "../write-perf-bundle.js";
 import { curlArgs, parseRestResponse, storageBackend, unhealthyNodes } from "../perf-cluster-rest.js";
-import { classifyResult, largestPoolPerPreface, mergeSettings, workloadSkipReason } from "../run-perf-engine.js";
+import { classifyResult, largestPoolPerPreface, mergeSettings, pickPerformerVer, workloadSkipReason } from "../run-perf-engine.js";
 import { Caps } from "../../generated/performer.caps_pb.js";
 import type { PerfTestSuite } from "../../run-perf-driver/run-perf-driver.js";
 import type { PerfOperation } from "../build-perf-request.js";
@@ -44,21 +44,20 @@ const testSuite: PerfTestSuite = {
       { name: "poolSize", value: 1000 },
     ],
     driverVer: 6,
-    performerVer: 1,
   },
   files: { outputDirectory: "results" },
 };
 
 test("run.json5 carries the four params keys the perf UI and dedup query read", () => {
-  const record = buildPerfRunRecord(testSuite, 0);
+  const record = buildPerfRunRecord(testSuite, 0, 1);
   assert.equal(record.runUuid, "112feeeb-8826-437a-ac88-b9f6a2affb73");
   assert.deepEqual(Object.keys(record.forDatabase).sort(), ["cluster", "impl", "vars", "workload"]);
 });
 
 test("a suite with a runner records it, beside the four keys and without changing them", () => {
   const runner = { name: "fit-cli", commit: "0123456789abcdef0123456789abcdef01234567" } as const;
-  const plain = buildPerfRunRecord(testSuite, 0).forDatabase;
-  const marked = buildPerfRunRecord({ ...testSuite, runner }, 0).forDatabase;
+  const plain = buildPerfRunRecord(testSuite, 0, 1).forDatabase;
+  const marked = buildPerfRunRecord({ ...testSuite, runner }, 0, 1).forDatabase;
   assert.deepEqual(marked.runner, runner);
   assert.deepEqual(Object.keys(marked).sort(), ["cluster", "impl", "runner", "vars", "workload"]);
   const { runner: _runner, ...rest } = marked;
@@ -66,12 +65,12 @@ test("a suite with a runner records it, beside the four keys and without changin
 });
 
 test("the run uuid is the row's key and stays out of params", () => {
-  const record = buildPerfRunRecord(testSuite, 0);
+  const record = buildPerfRunRecord(testSuite, 0, 1);
   assert.equal("uuid" in record.forDatabase.workload, false);
 });
 
 test("connection details are stripped from the cluster block, except the one that is kept", () => {
-  const cluster = buildPerfRunRecord(testSuite, 0).forDatabase.cluster;
+  const cluster = buildPerfRunRecord(testSuite, 0, 1).forDatabase.cluster;
   assert.equal("connection_string_driver" in cluster, false);
   assert.equal("connection_string_performer" in cluster, false);
   // The performer's connection string is re-added under the name the database uses.
@@ -82,14 +81,48 @@ test("connection details are stripped from the cluster block, except the one tha
 });
 
 test("variables are split out into vars, with the driver and performer versions", () => {
-  const vars = buildPerfRunRecord(testSuite, 0).forDatabase.vars;
+  const vars = buildPerfRunRecord(testSuite, 0, 1).forDatabase.vars;
   assert.deepEqual(vars, { horizontalScaling: 1, forSeconds: 20, poolSize: 1000, driverVer: 6, performerVer: 1 });
+});
+
+test("vars always carry the performerVer the engine picked, also when the config sets none", () => {
+  assert.equal(testSuite.settings.performerVer, undefined);
+  assert.equal(buildPerfRunRecord(testSuite, 0, 1).forDatabase.vars.performerVer, 1);
+  assert.equal(buildPerfRunRecord(testSuite, 0, 3).forDatabase.vars.performerVer, 3);
+});
+
+test("pickPerformerVer falls back to 1 when the performer reports nothing", () => {
+  assert.deepEqual(pickPerformerVer(undefined, undefined), {
+    value: 1,
+    source: "default",
+    description: "performerVer 1 (default, the performer reports none)",
+  });
+});
+
+test("pickPerformerVer takes the value the performer reports", () => {
+  assert.deepEqual(pickPerformerVer(undefined, 2), { value: 2, source: "performer", description: "performerVer 2 (reported by the performer)" });
+});
+
+test("pickPerformerVer prefers an override, and its log line shows what the performer reports", () => {
+  assert.deepEqual(pickPerformerVer(3, 2), { value: 3, source: "override", description: "performerVer 3 (override, the performer reports 2)" });
+  assert.deepEqual(pickPerformerVer(3, undefined), {
+    value: 3,
+    source: "override",
+    description: "performerVer 3 (override, the performer reports none)",
+  });
+});
+
+test("pickPerformerVer fails on a reported value below 1, also when an override is set", () => {
+  for (const reported of [0, -1]) {
+    assert.throws(() => pickPerformerVer(undefined, reported), /must be 1 or more/);
+    assert.throws(() => pickPerformerVer(2, reported), /must be 1 or more/);
+  }
 });
 
 test("the workload keeps its unresolved $variable references", () => {
   // It is stored verbatim and is part of the datapoint's identity, so resolving the
   // references here would split a workload away from its own history.
-  const workload = buildPerfRunRecord(testSuite, 0).forDatabase.workload as { operations: { bounds: { forSeconds: string } }[] };
+  const workload = buildPerfRunRecord(testSuite, 0, 1).forDatabase.workload as { operations: { bounds: { forSeconds: string } }[] };
   assert.equal(workload.operations[0].bounds.forSeconds, "$forSeconds");
 });
 
@@ -111,6 +144,14 @@ test("mergeSettings lets per-run variables override the top-level ones", () => {
     runs: [{ ...testSuite.runs[0], settings: { variables: [{ name: "forSeconds", value: 5 }] } }],
   };
   assert.equal(mergeSettings(withRunSettings, 0).variables.forSeconds, 5);
+});
+
+test("mergeSettings takes the performerVer override from the run, then from the top level", () => {
+  assert.equal(mergeSettings(testSuite, 0).performerVer, undefined);
+  const topLevel: PerfTestSuite = { ...testSuite, settings: { ...testSuite.settings, performerVer: 2 } };
+  assert.equal(mergeSettings(topLevel, 0).performerVer, 2);
+  const perRun: PerfTestSuite = { ...topLevel, runs: [{ ...testSuite.runs[0], settings: { variables: [], performerVer: 4 } }] };
+  assert.equal(mergeSettings(perRun, 0).performerVer, 4);
 });
 
 test("only the largest pool per id-preface is created", () => {
@@ -192,7 +233,7 @@ test("storageBackend only recognises magma by name", () => {
 });
 
 test("a perf run.json5 plans for upload under the invocation's id, despite its top-level runUuid", () => {
-  const record = buildPerfRunRecord(testSuite, 0);
+  const record = buildPerfRunRecord(testSuite, 0, 1);
   const groupId = "11111111-2222-4333-8444-555555555555";
   const plan = planResultsUpload([{ dirName: bundleDirName(record.runUuid), runJson5: JSON.stringify(record) }], { fallbackId: groupId });
   assert.deepEqual(plan.skipped, []);
@@ -200,7 +241,7 @@ test("a perf run.json5 plans for upload under the invocation's id, despite its t
 });
 
 test("the ingest reads a perf run.json5 as a performance run, with the uuid kept out of params", () => {
-  const record = buildPerfRunRecord(testSuite, 0);
+  const record = buildPerfRunRecord(testSuite, 0, 1);
   const parsed = parseRunJson5(JSON.stringify(record));
   assert.equal(parsed.kind, "performance");
   assert.equal(parsed.runUuid, record.runUuid);

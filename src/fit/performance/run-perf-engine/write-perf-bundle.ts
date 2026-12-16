@@ -70,8 +70,10 @@ export interface PerfRunRecord {
  * Pure, so the shape that lands in `runs.params` can be tested without a cluster — which is
  * worth doing, because a wrong key here doesn't fail, it just quietly makes a datapoint
  * incomparable with its own history.
+ *
+ * `performerVer` is the value the engine picked for this run, see `pickPerformerVer` in run-perf-engine.ts.
  */
-export function buildPerfRunRecord(testSuite: PerfTestSuite, runIndex: number): PerfRunRecord {
+export function buildPerfRunRecord(testSuite: PerfTestSuite, runIndex: number, performerVer: number): PerfRunRecord {
   const run = testSuite.runs[runIndex];
 
   const cluster: Record<string, unknown> = { ...testSuite.connections.cluster };
@@ -87,7 +89,8 @@ export function buildPerfRunRecord(testSuite: PerfTestSuite, runIndex: number): 
     vars[variable.name] = variable.value;
   }
   if (testSuite.settings.driverVer !== undefined) vars.driverVer = testSuite.settings.driverVer;
-  if (testSuite.settings.performerVer !== undefined) vars.performerVer = testSuite.settings.performerVer;
+  // Always written, as a row with no performerVer would not match the history that has one.
+  vars.performerVer = performerVer;
 
   // The workload is the run entry minus its identity and its settings: the uuid is the row's
   // primary key, and the variables are split out into `vars` (see CBD-5272, CBD-4979).

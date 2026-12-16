@@ -90,6 +90,13 @@ test("parses the optional cluster metadata and driver/performer versions", () =>
   assert.deepEqual(run.performance.cluster, { cpuCount: 16, memory: 28000, storage: "magma", replicas: 1 });
 });
 
+test("rejects a performerVer below 1", () => {
+  assert.throws(
+    () => parseDefinition(performanceDefinition(`${GET_WORKLOAD}\n                  performerVer: 0`)),
+    (err: unknown) => err instanceof InvalidDefinitionError && /performerVer" must be 1 or more/.test(err.message),
+  );
+});
+
 test("rejects a performance run with no workload", () => {
   assert.throws(
     () => parseDefinition(performanceDefinition(`                  variables:\n                    forSeconds: 300`)),

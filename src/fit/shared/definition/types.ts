@@ -403,11 +403,15 @@ export interface PerformanceSection {
    */
   tunables?: string[];
   /**
-   * The "invalidate the world" levers. A run only compares against history with
-   * the same values, so bump when a driver/performer change makes older numbers
-   * incomparable. Default to the perf driver's current values when omitted.
+   * The "invalidate the world" lever for the driver. A run only compares against history
+   * with the same value, so bump it when a driver change makes older numbers incomparable.
+   * Defaults to the perf driver's current value when omitted.
    */
   driverVer?: number;
+  /**
+   * An explicit override only. When it is missing the performer decides, as it reports its
+   * own `performerVer` in performerCapsFetch, and a performer that reports none counts as 1.
+   */
   performerVer?: number;
   grpc?: PerformanceGrpcSettings;
   cluster?: PerformanceClusterMetadata;

@@ -95,6 +95,8 @@ export interface PerfMergedSettings {
    */
   tunableNames?: readonly string[];
   grpc?: { flowControl?: boolean; batch?: number; compression?: boolean };
+  /** The explicit `performerVer` override, if the config sets one. */
+  performerVer?: number;
 }
 
 /**

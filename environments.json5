@@ -223,7 +223,6 @@
   // the existing history records (and the UI's DEFAULT_QUERY_VARS) exactly.
   perf: {
     driverVer: 6,
-    performerVer: 1,
 
     // The machine and cluster resources are deliberately the ones FIT/PERF has always been
     // measured on (jenkins-sdk's fit-perf-scheduled), so new numbers compare with the history.

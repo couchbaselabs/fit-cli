@@ -106,7 +106,40 @@ export function mergeSettings(testSuite: PerfTestSuite, runIndex: number): PerfM
     }
   }
   const grpc = { ...testSuite.settings.grpc, ...testSuite.runs[runIndex].settings?.grpc };
-  return { variables, tunableNames, ...(Object.keys(grpc).length > 0 ? { grpc } : {}) };
+  const performerVer = testSuite.runs[runIndex].settings?.performerVer ?? testSuite.settings.performerVer;
+  return {
+    variables,
+    tunableNames,
+    ...(Object.keys(grpc).length > 0 ? { grpc } : {}),
+    ...(performerVer !== undefined ? { performerVer } : {}),
+  };
+}
+
+export interface PickedPerformerVer {
+  value: number;
+  source: "override" | "performer" | "default";
+  /** One line for the run log, e.g. `performerVer 2 (reported by the performer)`. */
+  description: string;
+}
+
+/**
+ * Pick the `performerVer` a run records. An explicit override wins, then the value the
+ * performer reports in performerCapsFetch, then 1.
+ *
+ * The fallback to 1 is permanent, as released performer images never report the field.
+ */
+export function pickPerformerVer(override: number | undefined, reported: number | undefined): PickedPerformerVer {
+  if (reported !== undefined && reported < 1) {
+    throw new Error(`The performer reports performerVer ${reported}, but it must be 1 or more`);
+  }
+  if (override !== undefined) {
+    const reportedText = reported === undefined ? "the performer reports none" : `the performer reports ${reported}`;
+    return { value: override, source: "override", description: `performerVer ${override} (override, ${reportedText})` };
+  }
+  if (reported !== undefined) {
+    return { value: reported, source: "performer", description: `performerVer ${reported} (reported by the performer)` };
+  }
+  return { value: 1, source: "default", description: "performerVer 1 (default, the performer reports none)" };
 }
 
 /**
@@ -397,6 +430,8 @@ async function runOne(testSuite: PerfTestSuite, runIndex: number, rest: PerfClus
 
   try {
     const caps = await performer.performerCapsFetch({}, UNARY_CALL_OPTIONS);
+    const performerVer = pickPerformerVer(settings.performerVer, caps.performerVer);
+    console.log(performerVer.description);
     // Before anything is set up on the performer, so a skipped run costs nothing. Only this
     // run is skipped: the session's other workloads still run.
     const skipReason = workloadSkipReason(operations, caps.performerCaps);
@@ -499,7 +534,7 @@ async function runOne(testSuite: PerfTestSuite, runIndex: number, rest: PerfClus
     );
 
     if (shouldRecordRun(operations)) {
-      const record = buildPerfRunRecord(testSuite, runIndex);
+      const record = buildPerfRunRecord(testSuite, runIndex, performerVer.value);
       writePerfRunRecord(join(outputDir, "run.json5"), record);
       console.log(`Wrote ${join(outputDir, "run.json5")}`);
     } else {

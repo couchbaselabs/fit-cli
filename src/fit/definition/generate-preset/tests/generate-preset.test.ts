@@ -10,6 +10,7 @@ import {
   groupPresetsByTag,
   parseGeneratePresetArgs,
   presetDescriptions,
+  presetHasPerformanceRun,
   presetUsesAnalyticsDriver,
   resolveEnvironmentsPlaceholders,
   validateEnvOverrides,
@@ -18,6 +19,8 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import JSON5 from "json5";
+import { loadDefinition } from "../../../shared/definition/parse-definition.js";
+import type { PerformanceSection } from "../../../shared/definition/types.js";
 
 test("parseGeneratePresetArgs derives sdk from performer image and accepts output", () => {
   const args = parseGeneratePresetArgs([
@@ -500,4 +503,76 @@ test("generatePreset bakes an env-override into the written capella situational 
 
   const written = readFileSync(outputPath, "utf8");
   assert.match(written, /7\.2/);
+});
+
+/** Generate a preset, load it with the real definition parser, and return each perf run's performance section. */
+async function generatedPerfSections(type: string, envOverrides?: Record<string, string>): Promise<PerformanceSection[]> {
+  const outputPath = join(mkdtempSync(join(tmpdir(), "fit-generate-preset-")), "generated.yaml");
+  await generatePreset({ type, image: "java-fit-performer:main", outputPath, envOverrides });
+  return loadDefinition(outputPath)
+    .instances.flatMap((instance) => [...(instance.clusterlessSessions ?? []), ...(instance.clusters ?? []).flatMap((c) => c.sessions)])
+    .flatMap((session) => session.runs)
+    .flatMap((run) => (run.type === "performance" ? [run.performance] : []));
+}
+
+test("a perf preset leaves performerVer out, so the performer decides", async () => {
+  const sections = await generatedPerfSections("op-onprem-perf-lite");
+  assert.equal(sections.length, 4);
+  assert.deepEqual(
+    sections.map((s) => s.performerVer),
+    [undefined, undefined, undefined, undefined],
+  );
+});
+
+test("--env-override perf.performerVer writes the number on every perf run", async () => {
+  const sections = await generatedPerfSections("op-onprem-perf-lite", { "perf.performerVer": "2" });
+  assert.deepEqual(
+    sections.map((s) => s.performerVer),
+    [2, 2, 2, 2],
+  );
+});
+
+test("--env-override perf.driverVer gives the number type", async () => {
+  const sections = await generatedPerfSections("op-onprem-perf-sanity", { "perf.driverVer": "7" });
+  assert.deepEqual(
+    sections.map((s) => s.driverVer),
+    [7],
+  );
+});
+
+test("perf.performerVer must be an integer of 1 or more", () => {
+  validateEnvOverrides({ "perf.performerVer": "2" });
+  for (const value of ["abc", "", "0x10", "1e2"]) {
+    assert.throws(() => validateEnvOverrides({ "perf.performerVer": value }), /"perf\.performerVer" must be a number/);
+  }
+  for (const value of ["0", "-1", "1.5"]) {
+    assert.throws(() => validateEnvOverrides({ "perf.performerVer": value }), /"perf\.performerVer" must be an integer of 1 or more/);
+  }
+});
+
+test("a non-numeric override of a number in environments.json5 is rejected", () => {
+  assert.throws(() => validateEnvOverrides({ "perf.driverVer": "seven" }), /"perf\.driverVer" must be a number/);
+  assert.throws(
+    () => resolveEnvironmentsPlaceholders(`{ driverVer: '{{environments.perf.driverVer}}' }`, { "perf.driverVer": "seven" }, STUB_LOOKUP),
+    /"perf\.driverVer" must be a number/,
+  );
+});
+
+test("perf.performerVer would have no effect on a preset with no perf run", () => {
+  assert.equal(presetHasPerformanceRun("op-onprem-func-sanity"), false);
+  assert.equal(presetHasPerformanceRun("op-onprem-perf-sanity"), true);
+  assert.throws(
+    () => assertEnvOverridesUsed(["op-onprem-func-sanity"], { "perf.performerVer": "2" }),
+    /"perf\.performerVer" would have no effect, as preset "op-onprem-func-sanity" has no performance run/,
+  );
+  assert.throws(
+    () => assertEnvOverridesUsed(["op-onprem-func-sanity", "op-cng-func-sanity"], { "perf.performerVer": "2" }),
+    /would have no effect, as presets op-onprem-func-sanity, op-cng-func-sanity have no performance run/,
+  );
+});
+
+test("perf.performerVer is fine for a group where one preset has a perf run", async () => {
+  assertEnvOverridesUsed(["op-onprem-func-sanity", "op-onprem-perf-sanity"], { "perf.performerVer": "2" });
+  // The member with no perf run is generated as usual.
+  assert.deepEqual(await generatedPerfSections("op-onprem-func-sanity", { "perf.performerVer": "2" }), []);
 });
