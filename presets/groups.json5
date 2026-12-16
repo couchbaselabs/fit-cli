@@ -106,9 +106,9 @@
   'enterprise-analytics-multi-func-lite':    { tags: ['enterprise-analytics', 'functional'], order: 26, presets: ['enterprise-analytics-func-lite'] },
   'enterprise-analytics-multi-func-release': { tags: ['enterprise-analytics', 'functional'], order: 36, presets: ['enterprise-analytics-func-release'] },
 
-  'columnar-multi-func-sanity':  { tags: ['columnar', 'functional'], order: 16, presets: ['columnar-func-sanity'] },
-  'columnar-multi-func-lite':    { tags: ['columnar', 'functional'], order: 26, presets: ['columnar-func-lite'] },
-  'columnar-multi-func-release': { tags: ['columnar', 'functional'], order: 36, presets: ['columnar-func-release'] },
+  'columnar-multi-func-sanity':  { tags: ['columnar', 'functional'], order: 16, presets: ['columnar-func-sanity', 'columnar-pe-func-sanity'] },
+  'columnar-multi-func-lite':    { tags: ['columnar', 'functional'], order: 26, presets: ['columnar-func-lite', 'columnar-pe-func-lite'] },
+  'columnar-multi-func-release': { tags: ['columnar', 'functional'], order: 36, presets: ['columnar-func-release', 'columnar-pe-func-release'] },
 
   'insights-multi-func-sanity':  { tags: ['insights', 'functional'], order: 16, presets: ['insights-func-sanity'] },
   'insights-multi-func-lite':    { tags: ['insights', 'functional'], order: 26, presets: ['insights-func-lite'] },
