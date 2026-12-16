@@ -239,7 +239,6 @@ const TEST_ENVIRONMENTS = {
   testSets: STUB_TEST_SETS,
   perf: {
     driverVer: 6,
-    performerVer: 1,
     aws: { instanceType: "c5.4xlarge" },
     docker: { "kv-memory": 28000 },
     pooledVariables: { forSeconds: 300, horizontalScaling: 20, poolSize: 10000 },

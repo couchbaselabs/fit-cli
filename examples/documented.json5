@@ -205,11 +205,14 @@
                     // variable above, so uncomment both lines together. The Python performer
                     // reads concurrencyMechanism only from here.
                     // tunables: ["concurrencyMechanism"],
-                    // Bump when a change makes older numbers incomparable. The perf presets
-                    // take these from environments.json5 (`perf`); a definition file states
-                    // them directly, as {{environments...}} placeholders only work in presets.
+                    // Bump when a driver change makes older numbers incomparable. The perf
+                    // presets take it from environments.json5 (`perf`). A definition file states
+                    // it directly, as {{environments...}} placeholders only work in presets.
                     driverVer: 6,
-                    performerVer: 1
+                    // Leave performerVer out, so the performer decides. Each performer reports
+                    // its own value, and one that reports none counts as 1. Set it only to
+                    // override what the performer reports.
+                    // performerVer: 2,
                   },
                   // Perf results are noisy — repeat to smooth variance. Each repeat is
                   // its own datapoint, not an average.

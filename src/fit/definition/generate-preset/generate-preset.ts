@@ -18,7 +18,7 @@ import {
   type DefinitionFormat,
 } from "../../shared/definition/generate-definition.js";
 import { describeDefinition } from "../../shared/definition/generate-desc.js";
-import type { FitDefinition } from "../../shared/definition/types.js";
+import type { FitDefinition, FitRun } from "../../shared/definition/types.js";
 import { printDefinitionRunGuidance } from "../../shared/definition/run-guidance.js";
 import { pushGist, type GistVisibility } from "../../shared/definition/push-gist.js";
 import { loadEnvironments } from "../../util/environments.js";
@@ -264,17 +264,28 @@ export function autoDescribeName(name: string, tags: string[]): string {
  * those rather than the operational SDKs.
  */
 export function presetUsesAnalyticsDriver(type: PresetType): boolean {
+  return presetHasRunOfType(type, "analytics-functional");
+}
+
+/** Whether a preset has any `performance` run, which is what a perf run setting applies to. */
+export function presetHasPerformanceRun(type: PresetType): boolean {
+  return presetHasRunOfType(type, "performance");
+}
+
+function presetHasRunOfType(type: PresetType, runType: FitRun["type"]): boolean {
   try {
     const filled = loadPresetTemplate(type).replace(/\{\{PERFORMER_IMAGE\}\}/g, "placeholder");
-    const parsed = JSON5.parse<FitDefinition>(filled);
-    return (parsed.instances ?? []).some((instance) =>
-      [...(instance.clusterlessSessions ?? []), ...(instance.clusters ?? []).flatMap((c) => c.sessions)]
-        .flatMap((s) => s.runs)
-        .some((run) => run.type === "analytics-functional"),
-    );
+    return definitionRuns(JSON5.parse<FitDefinition>(filled)).some((run) => run.type === runType);
   } catch {
     return false;
   }
+}
+
+/** Every run in a definition, across all instances and sessions. */
+function definitionRuns(definition: FitDefinition): FitRun[] {
+  return (definition.instances ?? []).flatMap((instance) =>
+    [...(instance.clusterlessSessions ?? []), ...(instance.clusters ?? []).flatMap((c) => c.sessions)].flatMap((s) => s.runs),
+  );
 }
 
 /**
@@ -422,6 +433,48 @@ function lookupEnvironmentsPath(dotPath: string): unknown {
 }
 
 /**
+ * An `--env-override` key that is not an `environments.json5` placeholder. It writes one
+ * field on every performance run of the generated definition, so the file alone still
+ * reproduces the run.
+ */
+interface PerfRunSetting {
+  field: "performerVer";
+  parse: (dotPath: string, raw: string) => number;
+}
+
+const PERF_RUN_SETTINGS: Readonly<Record<string, PerfRunSetting>> = {
+  "perf.performerVer": { field: "performerVer", parse: positiveIntOverride },
+};
+
+function perfRunSetting(dotPath: string): PerfRunSetting | undefined {
+  return Object.hasOwn(PERF_RUN_SETTINGS, dotPath) ? PERF_RUN_SETTINGS[dotPath] : undefined;
+}
+
+function numberOverride(dotPath: string, raw: string): number {
+  if (!/^-?\d+(\.\d+)?$/.test(raw)) {
+    throw new Error(`--env-override "${dotPath}" must be a number, but got ${JSON.stringify(raw)}.`);
+  }
+  return Number(raw);
+}
+
+function positiveIntOverride(dotPath: string, raw: string): number {
+  const value = numberOverride(dotPath, raw);
+  if (!Number.isInteger(value) || value < 1) {
+    throw new Error(`--env-override "${dotPath}" must be an integer of 1 or more, but got ${JSON.stringify(raw)}.`);
+  }
+  return value;
+}
+
+/**
+ * Give an `--env-override` value the type of the `environments.json5` value it replaces.
+ * A number stays a number, because the definition parser rejects a quoted one. Any other
+ * value is used as the raw string, so the version `8.0` does not become the number 8.
+ */
+function typedEnvOverride(dotPath: string, existing: unknown, override: string): string | number {
+  return typeof existing === "number" ? numberOverride(dotPath, override) : override;
+}
+
+/**
  * Validate `--env-override` dot-paths against `environments.json5`, so a typo
  * (`defualts.clusterVersion`) fails loudly rather than silently doing nothing.
  *
@@ -430,9 +483,17 @@ function lookupEnvironmentsPath(dotPath: string): unknown {
  * that use different keys (`defaults.clusterVersion` on-prem vs
  * `defaults.capellaClusterVersion` on Capella), so an override that no-ops for
  * some members of the group is expected, not an error.
+ *
+ * An override of a number must also be a number. A perf run setting such as
+ * `perf.performerVer` is not in environments.json5 and is checked by its own parser.
  */
 export function validateEnvOverrides(envOverrides: Record<string, string>): void {
-  for (const dotPath of Object.keys(envOverrides)) {
+  for (const [dotPath, override] of Object.entries(envOverrides)) {
+    const runSetting = perfRunSetting(dotPath);
+    if (runSetting) {
+      runSetting.parse(dotPath, override);
+      continue;
+    }
     const existing = lookupEnvironmentsPath(dotPath);
     if (existing === undefined) {
       throw new Error(
@@ -445,6 +506,7 @@ export function validateEnvOverrides(envOverrides: Record<string, string>): void
         `--env-override "${dotPath}" must target a string or number in environments.json5, but it is: ${JSON.stringify(existing)}.`,
       );
     }
+    typedEnvOverride(dotPath, existing, override);
   }
 }
 
@@ -470,10 +532,19 @@ export function envPlaceholderPaths(types: PresetType[]): Set<string> {
  * Checked against the whole expanded preset set, and satisfied by ANY one of them: a
  * group legitimately spans presets keyed on different versions, so an override that
  * applies to only some members is fine — one that applies to none is not.
+ *
+ * A perf run setting such as `perf.performerVer` is used when any preset has a performance run.
  */
 export function assertEnvOverridesUsed(types: PresetType[], envOverrides: Record<string, string>): void {
+  const runSettings = Object.keys(envOverrides).filter((dotPath) => perfRunSetting(dotPath));
+  if (runSettings.length > 0 && !types.some(presetHasPerformanceRun)) {
+    const target = types.length === 1 ? `preset "${types[0]}" has` : `presets ${types.join(", ")} have`;
+    throw new Error(
+      `--env-override ${runSettings.map((p) => `"${p}"`).join(", ")} would have no effect, as ${target} no performance run.`,
+    );
+  }
   const used = envPlaceholderPaths(types);
-  const unused = Object.keys(envOverrides).filter((dotPath) => !used.has(dotPath));
+  const unused = Object.keys(envOverrides).filter((dotPath) => !perfRunSetting(dotPath) && !used.has(dotPath));
   if (unused.length === 0) {
     return;
   }
@@ -495,8 +566,7 @@ export function assertEnvOverridesUsed(types: PresetType[], envOverrides: Record
  * editing `environments.json5`. The resolved value is baked into the generated
  * definition file, so the run stays reproducible from that file alone.
  *
- * Override values are substituted as raw strings, never JSON-parsed: version
- * strings like `8.0` must stay `"8.0"` rather than becoming the number 8.
+ * An override takes the type of the value it replaces, see {@link typedEnvOverride}.
  *
  * A quoted string that is *only* a placeholder, e.g. `'{{environments.perf.kvVariables}}'`,
  * is replaced by the value itself, quotes and all — so it can carry a number, boolean or
@@ -510,11 +580,11 @@ export function resolveEnvironmentsPlaceholders(
   lookup: (dotPath: string) => unknown = lookupEnvironmentsPath,
 ): string {
   const resolve = (match: string, dotPath: string): unknown => {
+    const value = lookup(dotPath);
     const override = envOverrides[dotPath];
     if (override !== undefined) {
-      return override;
+      return typedEnvOverride(dotPath, value, override);
     }
-    const value = lookup(dotPath);
     if (value === undefined) {
       throw new Error(`Unknown environments.json5 path in preset placeholder: ${match}`);
     }
@@ -564,10 +634,29 @@ export interface GeneratePresetArgs {
   /**
    * `environments.json5` overrides applied *during* template substitution, keyed by
    * the same dot-path the preset's `{{environments.<dot.path>}}` placeholder uses, e.g.
-   * `{ "defaults.clusterVersion": "7.6-stable" }`. Unlike `overrides`, values are used
-   * verbatim (a version like `8.0` must not be JSON-parsed into a number).
+   * `{ "defaults.clusterVersion": "7.6-stable" }`. Unlike `overrides`, values are not
+   * JSON-parsed. Each takes the type of the value it replaces, so a version like `8.0` stays a string.
+   * A perf run setting such as `perf.performerVer` is written on every performance run instead.
    */
   envOverrides?: Record<string, string>;
+}
+
+/**
+ * Write each perf run setting in `envOverrides` on every performance run of the definition.
+ * A definition with no performance run is left as it is, as a group passes the same
+ * overrides to all its presets.
+ */
+export function applyPerfRunSettings(definition: FitDefinition, envOverrides: Record<string, string>): void {
+  const perfRuns = definitionRuns(definition).flatMap((run) => (run.type === "performance" ? [run] : []));
+  for (const [dotPath, raw] of Object.entries(envOverrides)) {
+    const runSetting = perfRunSetting(dotPath);
+    if (!runSetting || perfRuns.length === 0) continue;
+    const value = runSetting.parse(dotPath, raw);
+    console.log(`Overriding ${runSetting.field} = ${value} on ${perfRuns.length} performance run(s) (${dotPath})`);
+    for (const run of perfRuns) {
+      run.performance[runSetting.field] = value;
+    }
+  }
 }
 
 /**
@@ -603,10 +692,11 @@ export async function generatePreset(args: GeneratePresetArgs): Promise<{ path: 
   if (envOverrides && Object.keys(envOverrides).length > 0) {
     validateEnvOverrides(envOverrides);
     for (const [dotPath, value] of Object.entries(envOverrides)) {
-      console.log(`Overriding environments.${dotPath} = ${value}`);
+      if (!perfRunSetting(dotPath)) console.log(`Overriding environments.${dotPath} = ${value}`);
     }
   }
   const definition = applyPresetParams(template, image, envOverrides ?? {});
+  applyPerfRunSettings(definition, envOverrides ?? {});
   if (overrides) {
     for (const [dotPath, rawValue] of Object.entries(overrides)) {
       applyDotPathOverride(definition as unknown as Record<string, unknown>, dotPath, rawValue);

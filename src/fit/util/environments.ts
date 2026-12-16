@@ -154,7 +154,6 @@ export interface Defaults {
  */
 export interface PerfDefaults {
   driverVer: number;
-  performerVer: number;
   /** The perf presets' `aws` instance block, matching the box FIT/PERF has always used. */
   aws: { instanceType: string };
   /** The perf presets' cbdinocluster `docker` block, e.g. `{ "kv-memory": 28000 }`. */

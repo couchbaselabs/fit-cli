@@ -23,6 +23,12 @@ But also needed to support local development.
 So if we're running under `bun`, we build the binary from local source and copy it over.
 Otherwise, we install it from the install.sh script.
 
+# performerVer
+`performerVer` marks performer changes that affect perf results. Runs with different values are not compared.
+Each performer reports its own value in `performerCapsFetch`. The engine picks the definition's `performerVer` if set, then the performer's value, then 1, and logs which one it used.
+Released performer images do not report it, so they always record 1. Raise it in the performer, in the same change that affects the results.
+To override it, see `specs/overrides.md`.
+
 # Workloads a performer can't run
 A transaction workload is skipped, not failed, when the performer doesn't advertise `TRANSACTIONS_WORKLOAD_1` (`TRANSACTIONS_SUPPORT_1` isn't enough: it covers the transactions RPCs, not `transactions.Workload`).
 Only that run is skipped; the session's other workloads still run. Nothing is uploaded for it, and the GHA job gets a notice saying why.

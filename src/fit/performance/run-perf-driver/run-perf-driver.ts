@@ -81,6 +81,7 @@ const IMAGE_VERSION_LABEL = "org.opencontainers.image.version";
 export interface PerfSettings {
   variables: Array<{ name: string; value: string | number | boolean; type?: "tunable" }>;
   driverVer?: number;
+  /** An explicit override of the value the performer reports. See `pickPerformerVer`. */
   performerVer?: number;
   grpc?: { flowControl?: boolean; batch?: number; compression?: boolean };
 }

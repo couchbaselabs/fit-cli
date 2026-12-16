@@ -39,3 +39,11 @@ fit run preset op-multi-lite \
     --performer java-fit-performer:main
 ```
 Caveat: this will lead to the private endpoint testing not actually testing PE - just being regular FIT/SIT testing on GCP.
+
+# performerVer
+Each performer reports its own `performerVer` in `performerCapsFetch`, and the perf run records it. A performer that reports none counts as 1.
+This forces a value on every perf run of a preset.
+```
+fit run preset op-onprem-perf-lite --performer java-fit-performer:main --env-override perf.performerVer=2
+```
+It must be an integer of 1 or more, and the preset must have a perf run. The value is written into the generated definition file.

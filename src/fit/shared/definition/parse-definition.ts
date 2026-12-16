@@ -767,6 +767,9 @@ function validatePerformanceSection(value: unknown, path: string): PerformanceSe
   }
   const driverVer = validateOptionalInt(record, "driverVer", path);
   const performerVer = validateOptionalInt(record, "performerVer", path);
+  if (performerVer !== undefined && performerVer < 1) {
+    throw new InvalidDefinitionError(`"${path}.performerVer" must be 1 or more; got ${performerVer}`);
+  }
   const variables = record.variables !== undefined ? validatePerformanceVariables(record.variables, `${path}.variables`) : undefined;
   const tunables = record.tunables !== undefined ? validatePerformanceTunables(record.tunables, variables, `${path}.tunables`) : undefined;
   return {
