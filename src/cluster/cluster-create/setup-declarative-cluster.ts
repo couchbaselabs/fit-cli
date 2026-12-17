@@ -1132,7 +1132,9 @@ async function allocate(
   // allow-list entry connections time out; without the user they fail with
   // "Unauthorized user".
   if (deployer === "cloud") {
-    await allowHostIpOnCapellaCluster(cbdinocluster, allocated.clusterId, execution);
+    if (!privateEndpoint) {
+      await allowHostIpOnCapellaCluster(cbdinocluster, allocated.clusterId, execution);
+    }
     await createCloudDeployerUser(cbdinocluster, allocated.clusterId, execution);
     // Capella Analytics has no KV service, so there's no bucket to create — and
     // no bucket to expect, since skipBucketCreation only matters for KV-backed tests.
