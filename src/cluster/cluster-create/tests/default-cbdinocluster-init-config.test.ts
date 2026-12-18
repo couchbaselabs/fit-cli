@@ -5,8 +5,10 @@ import {
   capellaFunctionalCbdinoclusterInitArgs,
   capellaKeyPoolInitArgs,
   defaultCbdinoclusterInitArgs,
+  dockerSituationalCbdinoclusterInitArgs,
   situationalCbdinoclusterInitArgs,
 } from "../default-cbdinocluster-init-config.js";
+import { loadEnvironments } from "../../../fit/util/environments.js";
 
 test("default init args disable Capella (functional doesn't need it)", () => {
   assert.match(defaultCbdinoclusterInitArgs(), /--disable-capella/);
@@ -96,4 +98,10 @@ test("capella cleanup init args enable only Capella, with no key pool and no pur
   // An hourly sweep must never mint pool keys or stamp a purpose.
   assert.doesNotMatch(args, /--capella-create-pool/);
   assert.doesNotMatch(args, /--purpose/);
+});
+
+test("docker situational init args disable Capella and enable DNS on the environments.json5 zone", () => {
+  const args = dockerSituationalCbdinoclusterInitArgs();
+  assert.match(args, /--disable-capella/);
+  assert.match(args, new RegExp(`--dns-hostname ${loadEnvironments().defaults.aws.dnsHostname}`));
 });

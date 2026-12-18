@@ -74,6 +74,8 @@ export interface AwsDefaults {
    * the profile exists in AWS — see fit-instance.ts.
    */
   ssmInstanceProfileName?: string | null;
+  /** Route53 hosted zone cbdinocluster publishes docker cluster nodes in, for DNS tests. */
+  dnsHostname?: string;
 }
 
 export interface GcpDefaults {
