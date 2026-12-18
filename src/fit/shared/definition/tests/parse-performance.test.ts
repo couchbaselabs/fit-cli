@@ -177,7 +177,7 @@ test("rejects a performance run paired with an Analytics SDK performer", () => {
   const bad = performanceDefinition(GET_WORKLOAD).replace("java-fit-performer:main", "columnar-java-fit-performer:main");
   assert.throws(
     () => parseDefinition(bad),
-    (err: unknown) => err instanceof InvalidDefinitionError && /only run "analytics-functional" tests/.test(err.message),
+    (err: unknown) => err instanceof InvalidDefinitionError && /only run "analytics-functional" tests and Analytics "situational" tests/.test(err.message),
   );
 });
 

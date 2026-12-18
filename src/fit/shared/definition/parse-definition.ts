@@ -888,10 +888,10 @@ function validatePerformerMatchesRuns(performer: PerformerSetup, runs: FitRun[],
           ` Enterprise Analytics SDK (e.g. columnar-java-fit-performer or analytics-java-fit-performer).`,
       );
     }
-    if (!runIsAnalytics && performerIsAnalytics) {
+    if (!runIsAnalytics && run.type !== "situational" && performerIsAnalytics) {
       throw new InvalidDefinitionError(
         `"${path}.runs[${index}]" is a "${run.type}" run but the performer image "${performer.image}" is an` +
-          ` Analytics SDK (${parsed.sdk.name}). Analytics SDKs only run "analytics-functional" tests.`,
+          ` Analytics SDK (${parsed.sdk.name}). Analytics SDKs only run "analytics-functional" tests and Analytics "situational" tests.`,
       );
     }
   });

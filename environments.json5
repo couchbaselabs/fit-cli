@@ -153,6 +153,9 @@
       // fit-cli-ssm-instance-role (terraform/aws/ssm-instance-role.tf) — the instance profile
       // attached to EC2 instances so their SSM Agent can register and run commands.
       ssmInstanceProfileName: "fit-cli-ssm-instance-role",
+
+      // Route53 zone for the Analytics situational DNS tests (fit-cli-role.tf grants access).
+      dnsHostname: "cb-sdk.bemdas.com",
     },
     gcp: {
       // For now fit-cli lives here, but could and perhaps should have its own project in future

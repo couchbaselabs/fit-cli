@@ -763,6 +763,13 @@ instances:
               presets: [all]
 `;
 
+test("accepts a situational run with an Analytics SDK performer", () => {
+  for (const image of ["columnar-java-fit-performer:main", "analytics-java-fit-performer:main"]) {
+    const def = parseDefinition(SITUATIONAL.replace("image: java-fit-performer:main", `image: ${image}`));
+    assert.equal(def.instances[0]?.clusterlessSessions?.[0]?.runs[0]?.type, "situational", image);
+  }
+});
+
 test("parses versions on a situational run, expanding to N sequential runs at resolve time (not here)", () => {
   const def = parseDefinition(SITUATIONAL.replace("presets: [all]", "presets: [all]\n            versions: [8.0-stable, \"7.6\"]"));
   const run = def.instances[0]?.clusterlessSessions?.[0]?.runs[0];

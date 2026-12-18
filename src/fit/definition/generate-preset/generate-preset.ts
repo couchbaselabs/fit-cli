@@ -78,12 +78,21 @@ async function loadPresetMap(): Promise<Record<string, string>> {
     "enterprise-analytics-func-sanity":  ((await import("../../../../presets/enterprise-analytics-func-sanity.json5",  { with: { type: "text" } })) as { default: string }).default,
     "enterprise-analytics-func-lite":    ((await import("../../../../presets/enterprise-analytics-func-lite.json5",    { with: { type: "text" } })) as { default: string }).default,
     "enterprise-analytics-func-release": ((await import("../../../../presets/enterprise-analytics-func-release.json5", { with: { type: "text" } })) as { default: string }).default,
+    "enterprise-analytics-sit-sanity":   ((await import("../../../../presets/enterprise-analytics-sit-sanity.json5",   { with: { type: "text" } })) as { default: string }).default,
+    "enterprise-analytics-sit-lite":     ((await import("../../../../presets/enterprise-analytics-sit-lite.json5",     { with: { type: "text" } })) as { default: string }).default,
+    "enterprise-analytics-sit-release":  ((await import("../../../../presets/enterprise-analytics-sit-release.json5",  { with: { type: "text" } })) as { default: string }).default,
     "columnar-func-sanity":              ((await import("../../../../presets/columnar-func-sanity.json5",              { with: { type: "text" } })) as { default: string }).default,
     "columnar-func-lite":                ((await import("../../../../presets/columnar-func-lite.json5",                { with: { type: "text" } })) as { default: string }).default,
     "columnar-func-release":             ((await import("../../../../presets/columnar-func-release.json5",             { with: { type: "text" } })) as { default: string }).default,
+    "columnar-sit-sanity":               ((await import("../../../../presets/columnar-sit-sanity.json5",               { with: { type: "text" } })) as { default: string }).default,
+    "columnar-sit-lite":                 ((await import("../../../../presets/columnar-sit-lite.json5",                 { with: { type: "text" } })) as { default: string }).default,
+    "columnar-sit-release":              ((await import("../../../../presets/columnar-sit-release.json5",              { with: { type: "text" } })) as { default: string }).default,
     "insights-func-sanity":              ((await import("../../../../presets/insights-func-sanity.json5",              { with: { type: "text" } })) as { default: string }).default,
     "insights-func-lite":                ((await import("../../../../presets/insights-func-lite.json5",                { with: { type: "text" } })) as { default: string }).default,
     "insights-func-release":             ((await import("../../../../presets/insights-func-release.json5",             { with: { type: "text" } })) as { default: string }).default,
+    "insights-sit-sanity":               ((await import("../../../../presets/insights-sit-sanity.json5",               { with: { type: "text" } })) as { default: string }).default,
+    "insights-sit-lite":                 ((await import("../../../../presets/insights-sit-lite.json5",                 { with: { type: "text" } })) as { default: string }).default,
+    "insights-sit-release":              ((await import("../../../../presets/insights-sit-release.json5",              { with: { type: "text" } })) as { default: string }).default,
   };
 }
 
@@ -259,12 +268,12 @@ export function autoDescribeName(name: string, tags: string[]): string {
 
 /**
  * Whether a preset has any `analytics-functional` run (Analytics tests via the
- * Analytics test-driver). Such presets need an Analytics SDK performer image
+ * Analytics test-driver) or Analytics situational run. Such presets need an Analytics SDK performer image
  * (Columnar SDK or Enterprise Analytics SDK), so the interactive flow offers
  * those rather than the operational SDKs.
  */
 export function presetUsesAnalyticsDriver(type: PresetType): boolean {
-  return presetHasRunOfType(type, "analytics-functional");
+  return presetHasRunOfType(type, "analytics-functional") || loadPresetTemplate(type).includes("com.couchbase.situational.tests.analytics");
 }
 
 /** Whether a preset has any `performance` run, which is what a perf run setting applies to. */

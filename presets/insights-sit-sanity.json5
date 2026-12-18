@@ -1,0 +1,46 @@
+{
+  preset: {
+    order: 10,
+    tags: ['insights', 'situational'],
+  },
+  version: 1,
+  type: 'fit',
+  instances: [
+    {
+      aws: {},
+      clusters: [],
+      clusterlessSessions: [
+        {
+          performer: {
+            image: '{{PERFORMER_IMAGE}}',
+            onPortInUse: 'restart',
+          },
+          runs: [
+            {
+              type: 'situational',
+              tests: {
+                classes: ['com.couchbase.situational.tests.analytics.AnalyticsScaleTest#analyticsLBScaleUp2To3'],
+              },
+              situational: {
+                database: {
+                  mode: 'files',
+                },
+              },
+              versions: ['{{environments.defaults.operationalInsightsVersion}}'],
+              fitConfig: {
+                config: {
+                  excludeTests: [],
+                  situational: {
+                    cbdino: {
+                      deployer: 'docker',
+                    },
+                  },
+                },
+              },
+            },
+          ],
+        },
+      ],
+    },
+  ],
+}
