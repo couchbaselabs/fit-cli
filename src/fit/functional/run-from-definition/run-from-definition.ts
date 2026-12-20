@@ -72,7 +72,7 @@ import { runClusterDiag } from "../../../cluster/cluster-diag/cluster-diag.js";
 import { printClusterUiAccess } from "../../../cluster/cluster-diag/cluster-ui-link.js";
 import { prepareCbdinoclusterInit, remoteCbdinoclusterCloudEnabled, removeCapellaApiKeyPool, removeCluster, removeRunCapellaClusters, setupDeclarativeCluster } from "../../../cluster/cluster-create/setup-declarative-cluster.js";
 import { allocatePurpose } from "../../../cluster/cluster-create/allocate-purpose.js";
-import { capellaFunctionalCbdinoclusterInitArgs, capellaAnalyticsCbdinoclusterInitArgs, situationalCbdinoclusterInitArgs } from "../../../cluster/cluster-create/default-cbdinocluster-init-config.js";
+import { capellaFunctionalCbdinoclusterInitArgs, capellaAnalyticsCbdinoclusterInitArgs, DEFAULT_CBDINOCLUSTER_DOCKER_NETWORK, dockerSituationalCbdinoclusterInitArgs, situationalCbdinoclusterInitArgs } from "../../../cluster/cluster-create/default-cbdinocluster-init-config.js";
 import { isAlias, resolveAlias } from "../../../cluster/cluster-create/cb-alias.js";
 import { collectClusterLogsIfSupported } from "../../../cluster/cluster-cbcollect/cluster-cbcollect.js";
 import { installCbdinoclusterRemote } from "../../../cluster/cluster-create/install-cbdinocluster.js";
@@ -405,6 +405,17 @@ function isCapellaAnalyticsGroup(group: ResolvedExecutionGroup): boolean {
   return group.type === "functional" && group.cbdinocluster?.config.columnar === true && group.cbdinocluster.deployer === "cloud";
 }
 
+/** Whether a situational run's cbdino deploys a docker cluster (Enterprise Analytics, Insights), not a Capella one. */
+function isDockerSituationalRun(run: ResolvedSituationalExecutionRun): boolean {
+  for (const piece of [run.fitConfig?.patch, run.fitConfig?.config]) {
+    const deployer = ((piece?.situational ?? {}) as { cbdino?: { deployer?: unknown } }).cbdino?.deployer;
+    if (typeof deployer === "string") {
+      return deployer === "docker";
+    }
+  }
+  return false;
+}
+
 function isCapellaGroup(group: ResolvedExecutionGroup): boolean {
   return group.type === "functional" && group.cbdinocluster?.capella !== undefined;
 }
@@ -459,7 +470,7 @@ function needsGithubCredentials(executionGroups: ResolvedExecutionGroup[]): bool
   return executionGroups.some(
     (group) =>
       (group.type === "functional" && group.clusterMode === "cbdinocluster") ||
-      (group.type === "situational" && group.cng),
+      (group.type === "situational" && (group.cng || group.runs.some(isDockerSituationalRun))),
   );
 }
 
@@ -784,7 +795,8 @@ async function setupPerformer(
     run.sdk,
     run.path,
     run.performerVersion,
-    clusterDockerEnvironment?.networkNames[0],
+    clusterDockerEnvironment?.networkNames[0] ??
+      (run.type === "situational" && isDockerSituationalRun(run) ? DEFAULT_CBDINOCLUSTER_DOCKER_NETWORK : undefined),
     run.onPortInUse,
     run.performerPort,
     fitPerformerGerritRef,
@@ -2819,6 +2831,8 @@ export async function runFromDefinition(
           // Capella branch above, keyed off the instance's own cloud instead of the
           // cluster's capella.cloudProvider.
           const cloudProvider: "aws" | "gcp" = group.instance.kind === "gcp" ? "gcp" : "aws";
+          // Docker clusters (Enterprise Analytics, Insights): no Capella, and AWS only for the DNS tests' Route53 records.
+          const docker = group.type === "situational" && group.runs.every(isDockerSituationalRun);
           let capellaEndpoint: string | undefined;
           if (execution.kind === "remote") {
             // When a source is specified the binary will be built from the PR
@@ -2832,14 +2846,14 @@ export async function runFromDefinition(
             // (run via a login shell sourcing ~/.profile) picks them up and writes the
             // capella and aws blocks. Without an API secret it can't enable Capella, so fail
             // clearly rather than letting `cbdinocluster allocate` later fail with "no deployers".
-            capellaEndpoint = await uploadCapellaCredsForCloudDeployer(
+            capellaEndpoint = docker ? undefined : await uploadCapellaCredsForCloudDeployer(
               execution,
               capellaEnvironment,
               `Situational runs allocate Capella clusters`,
             );
             // GCP needs no equivalent credential upload — the box's attached service
             // account already provides ADC for cbdinocluster's GCP PSC calls.
-            if (cloudProvider === "aws" && awsCredentials) {
+            if ((cloudProvider === "aws" || docker) && awsCredentials) {
               await stopCredsRefresher();
               const expiry = await uploadRemoteAwsCredentials(execution.target, execution.rootDir, awsCredentials);
               activeCredsRefresher = startRemoteAwsCredsRefresher(execution.target, execution.rootDir, expiry);
@@ -2850,7 +2864,7 @@ export async function runFromDefinition(
           // cloud block instead of always defaulting to aws (see
           // situationalCbdinoclusterInitArgs).
           const cbdinoclusterInit = group.cbdinoclusterInit && !group.cbdinoclusterInit.args
-            ? { ...group.cbdinoclusterInit, args: situationalCbdinoclusterInitArgs(undefined, cloudProvider) }
+            ? { ...group.cbdinoclusterInit, args: docker ? dockerSituationalCbdinoclusterInitArgs() : situationalCbdinoclusterInitArgs(undefined, cloudProvider) }
             : group.cbdinoclusterInit;
           const initResult = await prepareCbdinoclusterInit(
             execution,
@@ -2873,7 +2887,7 @@ export async function runFromDefinition(
           // Fail fast if init left the cloud (Capella) deployer disabled — otherwise
           // every situational test fatals later at `allocate --deployer cloud` with
           // "no deployers". See remoteCbdinoclusterCloudEnabled.
-          if (!(await remoteCbdinoclusterCloudEnabled(execution, capellaEndpoint))) {
+          if (!docker && !(await remoteCbdinoclusterCloudEnabled(execution, capellaEndpoint))) {
             throwFatalToCluster(
               `cbdinocluster init left the Capella (cloud) deployer disabled on the instance, so ` +
                 `situational tests can't allocate clusters (they would fail later with "no deployers"). ` +
@@ -2884,7 +2898,7 @@ export async function runFromDefinition(
           // its Capella endpoint is actually reachable before `allocate --deployer cloud`
           // runs — otherwise the failure only surfaces after several retries, deep inside
           // the JVM test.
-          if (execution.kind !== "remote") {
+          if (execution.kind !== "remote" && !docker) {
             const localCheck = await checkLocalCapellaEndpointReachable();
             if (localCheck.checked && !localCheck.ok) {
               throwFatalToCluster(localCheck.message);

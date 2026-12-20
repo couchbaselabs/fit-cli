@@ -166,6 +166,30 @@ resource "aws_iam_role_policy" "fit_cli_ec2_permissions" {
         Action   = "logs:DescribeLogGroups"
         Resource = "*"
       },
+      {
+        # cbdinocluster's docker DNS, for the Analytics situational DNS tests: it publishes the
+        # cluster's nodes as A records in the cb-sdk.bemdas.com zone (environments.json5's
+        # aws.dnsHostname). Scoped to just that zone.
+        Sid    = "FitCliRoute53DnsRecords"
+        Effect = "Allow"
+        Action = [
+          "route53:ListResourceRecordSets",
+          "route53:ChangeResourceRecordSets",
+          "route53:GetChange",
+        ]
+        Resource = [
+          "arn:aws:route53:::hostedzone/Z087818626SHQ2NFHTTWS",
+          "arn:aws:route53:::change/*",
+        ]
+      },
+      {
+        # route53:ListHostedZones doesn't support resource-level restriction in IAM (AWS always
+        # evaluates it against "*"), so it can't be scoped like the statement above.
+        Sid      = "FitCliRoute53ListHostedZones"
+        Effect   = "Allow"
+        Action   = "route53:ListHostedZones"
+        Resource = "*"
+      },
     ]
   })
 }
