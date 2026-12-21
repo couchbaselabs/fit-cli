@@ -405,15 +405,9 @@ function isCapellaAnalyticsGroup(group: ResolvedExecutionGroup): boolean {
   return group.type === "functional" && group.cbdinocluster?.config.columnar === true && group.cbdinocluster.deployer === "cloud";
 }
 
-/** Whether a situational run's cbdino deploys a docker cluster (Enterprise Analytics, Insights), not a Capella one. */
+/** Whether a situational run's cbdino deploys a docker cluster (Enterprise Analytics, Insights), not a Capella one. Reads `config` only, as that's all the driver's FITConfiguration gets. */
 function isDockerSituationalRun(run: ResolvedSituationalExecutionRun): boolean {
-  for (const piece of [run.fitConfig?.patch, run.fitConfig?.config]) {
-    const deployer = ((piece?.situational ?? {}) as { cbdino?: { deployer?: unknown } }).cbdino?.deployer;
-    if (typeof deployer === "string") {
-      return deployer === "docker";
-    }
-  }
-  return false;
+  return ((run.fitConfig?.config?.situational ?? {}) as { cbdino?: { deployer?: unknown } }).cbdino?.deployer === "docker";
 }
 
 function isCapellaGroup(group: ResolvedExecutionGroup): boolean {
