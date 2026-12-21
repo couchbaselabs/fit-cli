@@ -15,7 +15,7 @@ export const DEFAULT_CBDINOCLUSTER_DOCKER_NETWORK = "fit";
  * `--github-user/--github-token` when it has credentials, or `--disable-github`
  * when it doesn't, rather than baking either choice into the definition.
  */
-function baseCbdinoclusterInitArgs(dockerNetwork: string, disableCapella: boolean, awsRegion?: string): string {
+function baseCbdinoclusterInitArgs(dockerNetwork: string, disableCapella: boolean, awsRegion?: string, dnsHostname?: string): string {
   return [
     "--auto",
     ...(awsRegion ? [`--aws-region ${awsRegion}`] : ["--disable-aws"]),
@@ -23,7 +23,7 @@ function baseCbdinoclusterInitArgs(dockerNetwork: string, disableCapella: boolea
     ...(disableCapella ? ["--disable-capella"] : []),
     "--disable-gcp",
     "--disable-k8s",
-    "--disable-dns",
+    dnsHostname ? `--dns-hostname ${dnsHostname}` : "--disable-dns",
     `--docker-network ${dockerNetwork}`,
   ].join(" ");
 }
@@ -40,6 +40,11 @@ export function defaultCbdinoclusterInitArgs(
   dockerNetwork: string = DEFAULT_CBDINOCLUSTER_DOCKER_NETWORK,
 ): string {
   return baseCbdinoclusterInitArgs(dockerNetwork, true);
+}
+
+/** Docker situational runs (Enterprise Analytics, Insights): no Capella, AWS for the DNS tests' Route53 records. */
+export function dockerSituationalCbdinoclusterInitArgs(): string {
+  return baseCbdinoclusterInitArgs(DEFAULT_CBDINOCLUSTER_DOCKER_NETWORK, true, AWS_REGION, loadEnvironments().defaults.aws.dnsHostname);
 }
 
 /**

@@ -66,18 +66,18 @@
   // other group member.
   'op-capella-pe-sit-release': { tags: ['pe', 'situational'], order: 30, presets: ['op-capella-pe-sit-release-current', 'op-capella-pe-sit-release-previous'] },
 
-  'enterprise-analytics-sanity':  { tags: ['enterprise-analytics', 'functional'], order: 15, presets: ['enterprise-analytics-func-sanity'] },
-  'enterprise-analytics-lite':    { tags: ['enterprise-analytics', 'functional'], order: 25, presets: ['enterprise-analytics-func-lite'] },
-  'enterprise-analytics-release': { tags: ['enterprise-analytics', 'functional'], order: 35, presets: ['enterprise-analytics-func-release'] },
+  'enterprise-analytics-sanity':  { tags: ['enterprise-analytics', 'functional', 'situational'], order: 15, presets: ['enterprise-analytics-func-sanity', 'enterprise-analytics-sit-sanity'] },
+  'enterprise-analytics-lite':    { tags: ['enterprise-analytics', 'functional', 'situational'], order: 25, presets: ['enterprise-analytics-func-lite', 'enterprise-analytics-sit-lite'] },
+  'enterprise-analytics-release': { tags: ['enterprise-analytics', 'functional', 'situational'], order: 35, presets: ['enterprise-analytics-func-release', 'enterprise-analytics-sit-release'] },
 
   // Self-managed Operational Insights cluster - see presets/insights-func-lite.json5.
-  'insights-sanity':  { tags: ['insights', 'functional'], order: 15, presets: ['insights-func-sanity'] },
-  'insights-lite':    { tags: ['insights', 'functional'], order: 25, presets: ['insights-func-lite'] },
-  'insights-release': { tags: ['insights', 'functional'], order: 35, presets: ['insights-func-release'] },
+  'insights-sanity':  { tags: ['insights', 'functional', 'situational'], order: 15, presets: ['insights-func-sanity', 'insights-sit-sanity'] },
+  'insights-lite':    { tags: ['insights', 'functional', 'situational'], order: 25, presets: ['insights-func-lite', 'insights-sit-lite'] },
+  'insights-release': { tags: ['insights', 'functional', 'situational'], order: 35, presets: ['insights-func-release', 'insights-sit-release'] },
 
-  'columnar-sanity':  { tags: ['columnar', 'functional'], order: 15, presets: ['columnar-func-sanity'] },
-  'columnar-lite':    { tags: ['columnar', 'functional'], order: 25, presets: ['columnar-func-lite'] },
-  'columnar-release': { tags: ['columnar', 'functional'], order: 35, presets: ['columnar-func-release'] },
+  'columnar-sanity':  { tags: ['columnar', 'functional', 'situational'], order: 15, presets: ['columnar-func-sanity', 'columnar-sit-sanity'] },
+  'columnar-lite':    { tags: ['columnar', 'functional', 'situational'], order: 25, presets: ['columnar-func-lite', 'columnar-sit-lite'] },
+  'columnar-release': { tags: ['columnar', 'functional', 'situational'], order: 35, presets: ['columnar-func-release', 'columnar-sit-release'] },
 
   // Level 2: per-family, per-type, across that family's clusters.
   // op-capella-func-* is currently excluded as it needs more work to be stable
@@ -110,22 +110,34 @@
   'insights-multi-func-lite':    { tags: ['insights', 'functional'], order: 26, presets: ['insights-func-lite'] },
   'insights-multi-func-release': { tags: ['insights', 'functional'], order: 36, presets: ['insights-func-release'] },
 
+  'enterprise-analytics-multi-sit-sanity':  { tags: ['enterprise-analytics', 'situational'], order: 16, presets: ['enterprise-analytics-sit-sanity'] },
+  'enterprise-analytics-multi-sit-lite':    { tags: ['enterprise-analytics', 'situational'], order: 26, presets: ['enterprise-analytics-sit-lite'] },
+  'enterprise-analytics-multi-sit-release': { tags: ['enterprise-analytics', 'situational'], order: 36, presets: ['enterprise-analytics-sit-release'] },
+
+  'columnar-multi-sit-sanity':  { tags: ['columnar', 'situational'], order: 16, presets: ['columnar-sit-sanity'] },
+  'columnar-multi-sit-lite':    { tags: ['columnar', 'situational'], order: 26, presets: ['columnar-sit-lite'] },
+  'columnar-multi-sit-release': { tags: ['columnar', 'situational'], order: 36, presets: ['columnar-sit-release'] },
+
+  'insights-multi-sit-sanity':  { tags: ['insights', 'situational'], order: 16, presets: ['insights-sit-sanity'] },
+  'insights-multi-sit-lite':    { tags: ['insights', 'situational'], order: 26, presets: ['insights-sit-lite'] },
+  'insights-multi-sit-release': { tags: ['insights', 'situational'], order: 36, presets: ['insights-sit-release'] },
+
   // Level 3: per-family, everything.
   'op-multi-sanity':  { tags: ['operational', 'functional', 'situational', 'performance'], order: 45, presets: ['op-multi-func-sanity', 'op-multi-sit-sanity', 'op-multi-perf-sanity'] },
   'op-multi-lite':    { tags: ['operational', 'functional', 'situational', 'performance'], order: 55, presets: ['op-multi-func-lite', 'op-multi-sit-lite', 'op-multi-perf-lite'] },
   'op-multi-release': { tags: ['operational', 'functional', 'situational', 'performance'], order: 65, presets: ['op-multi-func-release', 'op-multi-sit-release', 'op-multi-perf-release'] },
 
-  'enterprise-analytics-multi-sanity':  { tags: ['enterprise-analytics', 'functional'], order: 46, presets: ['enterprise-analytics-multi-func-sanity'] },
-  'enterprise-analytics-multi-lite':    { tags: ['enterprise-analytics', 'functional'], order: 56, presets: ['enterprise-analytics-multi-func-lite'] },
-  'enterprise-analytics-multi-release': { tags: ['enterprise-analytics', 'functional'], order: 66, presets: ['enterprise-analytics-multi-func-release'] },
+  'enterprise-analytics-multi-sanity':  { tags: ['enterprise-analytics', 'functional', 'situational'], order: 46, presets: ['enterprise-analytics-multi-func-sanity', 'enterprise-analytics-multi-sit-sanity'] },
+  'enterprise-analytics-multi-lite':    { tags: ['enterprise-analytics', 'functional', 'situational'], order: 56, presets: ['enterprise-analytics-multi-func-lite', 'enterprise-analytics-multi-sit-lite'] },
+  'enterprise-analytics-multi-release': { tags: ['enterprise-analytics', 'functional', 'situational'], order: 66, presets: ['enterprise-analytics-multi-func-release', 'enterprise-analytics-multi-sit-release'] },
 
-  'columnar-multi-sanity':  { tags: ['columnar', 'functional'], order: 46, presets: ['columnar-multi-func-sanity'] },
-  'columnar-multi-lite':    { tags: ['columnar', 'functional'], order: 56, presets: ['columnar-multi-func-lite'] },
-  'columnar-multi-release': { tags: ['columnar', 'functional'], order: 66, presets: ['columnar-multi-func-release'] },
+  'columnar-multi-sanity':  { tags: ['columnar', 'functional', 'situational'], order: 46, presets: ['columnar-multi-func-sanity', 'columnar-multi-sit-sanity'] },
+  'columnar-multi-lite':    { tags: ['columnar', 'functional', 'situational'], order: 56, presets: ['columnar-multi-func-lite', 'columnar-multi-sit-lite'] },
+  'columnar-multi-release': { tags: ['columnar', 'functional', 'situational'], order: 66, presets: ['columnar-multi-func-release', 'columnar-multi-sit-release'] },
 
-  'insights-multi-sanity':  { tags: ['insights', 'functional'], order: 46, presets: ['insights-multi-func-sanity'] },
-  'insights-multi-lite':    { tags: ['insights', 'functional'], order: 56, presets: ['insights-multi-func-lite'] },
-  'insights-multi-release': { tags: ['insights', 'functional'], order: 66, presets: ['insights-multi-func-release'] },
+  'insights-multi-sanity':  { tags: ['insights', 'functional', 'situational'], order: 46, presets: ['insights-multi-func-sanity', 'insights-multi-sit-sanity'] },
+  'insights-multi-lite':    { tags: ['insights', 'functional', 'situational'], order: 56, presets: ['insights-multi-func-lite', 'insights-multi-sit-lite'] },
+  'insights-multi-release': { tags: ['insights', 'functional', 'situational'], order: 66, presets: ['insights-multi-func-release', 'insights-multi-sit-release'] },
 
   // Back-compat: `qe-set` was a single preset (on-prem functional + hosted
   // situational) before the axis/tier split. `op-multi-lite` is the closest

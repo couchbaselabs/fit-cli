@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   InvalidDefinitionError,
   UnsupportedDefinitionVersionError,
+  isAnalyticsSituationalRun,
   localPathForUrl,
   normalizeDefinitionUrl,
   parseDefinition,
@@ -762,6 +763,41 @@ instances:
             tests:
               presets: [all]
 `;
+
+const ANALYTICS_SITUATIONAL = SITUATIONAL.replace("presets: [all]", "classes: [com.couchbase.situational.tests.analytics.ColumnarTest]");
+const withPerformer = (definition: string, image: string): string => definition.replace("image: java-fit-performer:main", `image: ${image}`);
+
+test("accepts an Analytics situational run with an Analytics SDK performer", () => {
+  for (const image of ["columnar-java-fit-performer:main", "analytics-java-fit-performer:main", "insights-java-fit-performer:main"]) {
+    const def = parseDefinition(withPerformer(ANALYTICS_SITUATIONAL, image));
+    assert.equal(def.instances[0]?.clusterlessSessions?.[0]?.runs[0]?.type, "situational", image);
+  }
+});
+
+test("rejects an Analytics situational run with an operational SDK performer", () => {
+  assert.throws(() => parseDefinition(ANALYTICS_SITUATIONAL), (err: unknown) => err instanceof InvalidDefinitionError && /is an Analytics "situational" run/.test(err.message));
+});
+
+test("rejects an operational situational run with an Analytics SDK performer", () => {
+  assert.throws(
+    () => parseDefinition(withPerformer(SITUATIONAL, "analytics-java-fit-performer:main")),
+    (err: unknown) => err instanceof InvalidDefinitionError && /Analytics SDKs only run/.test(err.message),
+  );
+});
+
+test("isAnalyticsSituationalRun needs every selected test in the Analytics situational package", () => {
+  const run = (tests: TestsSection): FitRun => ({ type: "situational", situational: { database: { mode: "files" } }, tests });
+  const pkg = "com.couchbase.situational.tests.analytics";
+  assert.equal(isAnalyticsSituationalRun(run({ classes: [`${pkg}.AnalyticsScaleTest`, `${pkg}.AnalyticsFailoverTest`] })), true);
+  assert.equal(isAnalyticsSituationalRun(run({ classes: [`${pkg}.AnalyticsScaleTest#analyticsLBScaleUp2To3`] })), true);
+  assert.equal(isAnalyticsSituationalRun(run({ packages: [pkg] })), true);
+  assert.equal(isAnalyticsSituationalRun(run({})), false);
+  assert.equal(isAnalyticsSituationalRun(run({ presets: ["all"] })), false);
+  assert.equal(isAnalyticsSituationalRun(run({ presets: ["all"], classes: [`${pkg}.ColumnarTest`] })), false);
+  assert.equal(isAnalyticsSituationalRun(run({ classes: [`${pkg}.ColumnarTest`, "com.couchbase.situational.tests.KvTest"] })), false);
+  assert.equal(isAnalyticsSituationalRun(run({ classes: [`${pkg}x.ColumnarTest`] })), false);
+  assert.equal(isAnalyticsSituationalRun({ type: "functional", tests: { classes: [`${pkg}.ColumnarTest`] } }), false);
+});
 
 test("parses versions on a situational run, expanding to N sequential runs at resolve time (not here)", () => {
   const def = parseDefinition(SITUATIONAL.replace("presets: [all]", "presets: [all]\n            versions: [8.0-stable, \"7.6\"]"));
