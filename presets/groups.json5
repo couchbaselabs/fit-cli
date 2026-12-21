@@ -114,9 +114,9 @@
   'enterprise-analytics-multi-sit-lite':    { tags: ['enterprise-analytics', 'situational'], order: 26, presets: ['enterprise-analytics-sit-lite'] },
   'enterprise-analytics-multi-sit-release': { tags: ['enterprise-analytics', 'situational'], order: 36, presets: ['enterprise-analytics-sit-release'] },
 
-  'columnar-multi-sit-sanity':  { tags: ['columnar', 'situational'], order: 16, presets: ['columnar-sit-sanity'] },
-  'columnar-multi-sit-lite':    { tags: ['columnar', 'situational'], order: 26, presets: ['columnar-sit-lite'] },
-  'columnar-multi-sit-release': { tags: ['columnar', 'situational'], order: 36, presets: ['columnar-sit-release'] },
+  'columnar-multi-sit-sanity':  { tags: ['columnar', 'situational'], order: 16, presets: ['columnar-sit-sanity', 'columnar-pe-sit-sanity'] },
+  'columnar-multi-sit-lite':    { tags: ['columnar', 'situational'], order: 26, presets: ['columnar-sit-lite', 'columnar-pe-sit-lite'] },
+  'columnar-multi-sit-release': { tags: ['columnar', 'situational'], order: 36, presets: ['columnar-sit-release', 'columnar-pe-sit-release'] },
 
   'insights-multi-sit-sanity':  { tags: ['insights', 'situational'], order: 16, presets: ['insights-sit-sanity'] },
   'insights-multi-sit-lite':    { tags: ['insights', 'situational'], order: 26, presets: ['insights-sit-lite'] },

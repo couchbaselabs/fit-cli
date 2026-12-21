@@ -1,0 +1,46 @@
+{
+  preset: {
+    order: 20,
+    tags: ['columnar', 'pe', 'situational'],
+  },
+  version: 1,
+  type: 'fit',
+  instances: [
+    {
+      aws: {
+        privateEndpoint: {},
+      },
+      setup: {
+        capellaEnvironment: '{{environments.defaults.defaultCapellaEnvironment}}',
+      },
+      clusters: [],
+      clusterlessSessions: [
+        {
+          performer: {
+            image: '{{PERFORMER_IMAGE}}',
+            onPortInUse: 'restart',
+          },
+          runs: [
+            {
+              type: 'situational',
+              tests: {
+                classes: ['com.couchbase.situational.tests.analytics.ColumnarTest'],
+              },
+              situational: {
+                database: {
+                  mode: 'files',
+                },
+                privateEndpoint: {},
+              },
+              fitConfig: {
+                config: {
+                  excludeTests: [],
+                },
+              },
+            },
+          ],
+        },
+      ],
+    },
+  ],
+}
