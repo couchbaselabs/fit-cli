@@ -182,10 +182,11 @@ test("generatePreset applies overrides to the written file", async () => {
   assert.match(written, /gerritRef: refs\/changes\/32\/247532\/1/);
 });
 
-test("presetUsesAnalyticsDriver detects analytics presets but not operational ones", () => {
-  assert.equal(presetUsesAnalyticsDriver("enterprise-analytics-func-lite"), true);
-  assert.equal(presetUsesAnalyticsDriver("enterprise-analytics-func-sanity"), true);
-  assert.equal(presetUsesAnalyticsDriver("op-onprem-func-lite"), false);
+test("presetUsesAnalyticsDriver detects every Analytics preset and no operational one", () => {
+  const analyticsFamilies = ["columnar", "enterprise-analytics", "insights"];
+  for (const { type, tags } of presetDescriptions()) {
+    assert.equal(presetUsesAnalyticsDriver(type), tags.some((tag) => analyticsFamilies.includes(tag)), type);
+  }
 });
 
 test("presetDescriptions reports every preset with at least one tag", () => {

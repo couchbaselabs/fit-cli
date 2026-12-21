@@ -865,6 +865,22 @@ function validateSession(value: unknown, path: string, clusterless: boolean): Se
   return { performer, runs };
 }
 
+/** The test-driver package of the Analytics situational tests, which need an Analytics SDK performer. */
+export const ANALYTICS_SITUATIONAL_TEST_PACKAGE = "com.couchbase.situational.tests.analytics";
+
+/** Whether a run is situational and every test it selects is in {@link ANALYTICS_SITUATIONAL_TEST_PACKAGE}. */
+export function isAnalyticsSituationalRun(run: FitRun): boolean {
+  if (run.type !== "situational") {
+    return false;
+  }
+  const selectors = [...(run.tests.classes ?? []), ...(run.tests.packages ?? [])];
+  return (
+    !run.tests.presets?.length &&
+    selectors.length > 0 &&
+    selectors.every((selector) => selector === ANALYTICS_SITUATIONAL_TEST_PACKAGE || selector.startsWith(`${ANALYTICS_SITUATIONAL_TEST_PACKAGE}.`))
+  );
+}
+
 /**
  * Catch a mismatched performer + run-type pairing up front (instead of an opaque
  * gRPC "UNIMPLEMENTED" failure at test time): `analytics-functional` runs go
@@ -880,10 +896,10 @@ function validatePerformerMatchesRuns(performer: PerformerSetup, runs: FitRun[],
   }
   const performerIsAnalytics = isAnalyticsSdk(parsed.sdk);
   runs.forEach((run, index) => {
-    const runIsAnalytics = run.type === "analytics-functional";
+    const runIsAnalytics = run.type === "analytics-functional" || isAnalyticsSituationalRun(run);
     if (runIsAnalytics && !performerIsAnalytics) {
       throw new InvalidDefinitionError(
-        `"${path}.runs[${index}]" is an "analytics-functional" run but the performer image "${performer.image}"` +
+        `"${path}.runs[${index}]" is an Analytics "${run.type}" run but the performer image "${performer.image}"` +
           ` is an operational SDK (${parsed.sdk.name}). Use an Analytics SDK performer — a Columnar SDK or` +
           ` Enterprise Analytics SDK (e.g. columnar-java-fit-performer or analytics-java-fit-performer).`,
       );
@@ -891,7 +907,7 @@ function validatePerformerMatchesRuns(performer: PerformerSetup, runs: FitRun[],
     if (!runIsAnalytics && performerIsAnalytics) {
       throw new InvalidDefinitionError(
         `"${path}.runs[${index}]" is a "${run.type}" run but the performer image "${performer.image}" is an` +
-          ` Analytics SDK (${parsed.sdk.name}). Analytics SDKs only run "analytics-functional" tests.`,
+          ` Analytics SDK (${parsed.sdk.name}). Analytics SDKs only run "analytics-functional" tests and Analytics "situational" tests.`,
       );
     }
   });
