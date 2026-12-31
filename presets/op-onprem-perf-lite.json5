@@ -56,12 +56,45 @@
                     grpc: '{{environments.perf.grpc}}',
                   },
                 },
-                // Transactions: replace + insert.
+                // Transactions: replace + insert, 20 workers.
                 {
                   type: 'performance',
                   performance: {
                     workload: '{{environments.perf.workloads.txnWrite}}',
                     variables: '{{environments.perf.pooledVariables}}',
+                    tunables: '{{environments.perf.tunables}}',
+                    driverVer: '{{environments.perf.driverVer}}',
+                    grpc: '{{environments.perf.grpc}}',
+                  },
+                },
+                // Transactions: replace + insert, 1 worker.
+                {
+                  type: 'performance',
+                  performance: {
+                    workload: '{{environments.perf.workloads.txnWrite}}',
+                    variables: '{{environments.perf.pooledVariablesOneWorker}}',
+                    tunables: '{{environments.perf.tunables}}',
+                    driverVer: '{{environments.perf.driverVer}}',
+                    grpc: '{{environments.perf.grpc}}',
+                  },
+                },
+                // Transactions: get only, 20 workers.
+                {
+                  type: 'performance',
+                  performance: {
+                    workload: '{{environments.perf.workloads.txnReadonly}}',
+                    variables: '{{environments.perf.pooledVariables}}',
+                    tunables: '{{environments.perf.tunables}}',
+                    driverVer: '{{environments.perf.driverVer}}',
+                    grpc: '{{environments.perf.grpc}}',
+                  },
+                },
+                // Transactions: get only, 1 worker.
+                {
+                  type: 'performance',
+                  performance: {
+                    workload: '{{environments.perf.workloads.txnReadonly}}',
+                    variables: '{{environments.perf.pooledVariablesOneWorker}}',
                     tunables: '{{environments.perf.tunables}}',
                     driverVer: '{{environments.perf.driverVer}}',
                     grpc: '{{environments.perf.grpc}}',

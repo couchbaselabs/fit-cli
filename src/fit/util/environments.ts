@@ -159,11 +159,13 @@ export interface PerfDefaults {
   /** The perf presets' cbdinocluster `docker` block, e.g. `{ "kv-memory": 28000 }`. */
   docker: Record<string, JsonValue>;
   pooledVariables: Record<string, string | number | boolean>;
+  /** pooledVariables with one worker, for the one-worker transaction charts. */
+  pooledVariablesOneWorker: Record<string, string | number | boolean>;
   insertVariables: Record<string, string | number | boolean>;
   /** Variable names the perf presets send as SDK tunables, e.g. `concurrencyMechanism`. */
   tunables: string[];
   /** The standard workloads, inserted verbatim as a preset run's `performance.workload`. */
-  workloads: Record<"kvGet" | "kvReplace" | "kvInsert" | "txnWrite", JsonValue>;
+  workloads: Record<"kvGet" | "kvReplace" | "kvInsert" | "txnWrite" | "txnReadonly", JsonValue>;
 }
 
 /** Pinned image tags for fit-cli's ephemeral per-box observability stack. */

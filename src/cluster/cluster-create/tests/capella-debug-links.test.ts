@@ -41,9 +41,10 @@ const environments: EnvironmentsFile = {
     aws: { instanceType: "c5.4xlarge" },
     docker: { "kv-memory": 28000 },
     pooledVariables: { forSeconds: 300, horizontalScaling: 20, poolSize: 10000 },
+    pooledVariablesOneWorker: { forSeconds: 300, horizontalScaling: 1, poolSize: 10000 },
     insertVariables: { forSeconds: 300, horizontalScaling: 20, docNum: 10000000 },
     tunables: ["concurrencyMechanism"],
-    workloads: { kvGet: { operations: [] }, kvReplace: { operations: [] }, kvInsert: { operations: [] }, txnWrite: { operations: [] } },
+    workloads: { kvGet: { operations: [] }, kvReplace: { operations: [] }, kvInsert: { operations: [] }, txnWrite: { operations: [] }, txnReadonly: { operations: [] } },
   },
   capella: {
     prod: { endpoint: "https://api.cloud.couchbase.com", oid: "62488bdd-d416-467e-84f7-fc7c1583a083" },

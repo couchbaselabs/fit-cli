@@ -256,6 +256,15 @@
       poolSize: 10000,
     },
 
+    // The one-worker transaction charts. Otherwise the same as pooledVariables.
+    pooledVariablesOneWorker: {
+      forSeconds: 300,
+      horizontalScaling: 1,
+      api: "DEFAULT",
+      concurrencyMechanism: "multiprocessing",
+      poolSize: 10000,
+    },
+
     // KV insert, which writes fresh documents. The UI's insert charts filter on docNum.
     insertVariables: {
       forSeconds: 300,
@@ -270,8 +279,9 @@
     tunables: ["concurrencyMechanism"],
 
     // The standard workloads, each stored verbatim as part of its datapoint's identity: any
-    // change here starts a new baseline. kvGet, kvReplace and txnWrite use pooledVariables;
-    // kvInsert uses insertVariables.
+    // change here starts a new baseline. kvGet and kvReplace use pooledVariables; kvInsert uses
+    // insertVariables; txnWrite and txnReadonly run with both pooledVariables and
+    // pooledVariablesOneWorker.
     workloads: {
       kvGet: {
         operations: [
@@ -295,6 +305,18 @@
               ops: [
                 { op: "replace", docLocation: { method: "pool", poolSize: "$poolSize", poolSelectionStrategy: "randomUniform" } },
                 { op: "insert", docLocation: { method: "uuid" } },
+              ],
+              bounds: { forSeconds: "$forSeconds" },
+            },
+          },
+        ],
+      },
+      txnReadonly: {
+        operations: [
+          {
+            transaction: {
+              ops: [
+                { op: "get", docLocation: { method: "pool", poolSize: "$poolSize", poolSelectionStrategy: "randomUniform" } },
               ],
               bounds: { forSeconds: "$forSeconds" },
             },
