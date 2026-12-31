@@ -517,19 +517,25 @@ async function generatedPerfSections(type: string, envOverrides?: Record<string,
 
 test("a perf preset leaves performerVer out, so the performer decides", async () => {
   const sections = await generatedPerfSections("op-onprem-perf-lite");
-  assert.equal(sections.length, 4);
-  assert.deepEqual(
-    sections.map((s) => s.performerVer),
-    [undefined, undefined, undefined, undefined],
+  assert.equal(sections.length, 7);
+  assert.ok(sections.every((s) => s.performerVer === undefined));
+});
+
+// The perf UI matches runs on workload and horizontalScaling, so a missing pair is an empty chart.
+test("op-onprem-perf-lite covers each of the perf UI's transaction charts", async () => {
+  const sections = await generatedPerfSections("op-onprem-perf-lite");
+  const charts = sections.flatMap((s) =>
+    s.workload.operations.flatMap((op) =>
+      op.transaction ? [`${(op.transaction as { ops: { op: string }[] }).ops.map((o) => o.op).join("+")} x${s.variables?.horizontalScaling}`] : [],
+    ),
   );
+  assert.deepEqual(charts.sort(), ["get x1", "get x20", "replace+insert x1", "replace+insert x20"]);
 });
 
 test("--env-override perf.performerVer writes the number on every perf run", async () => {
   const sections = await generatedPerfSections("op-onprem-perf-lite", { "perf.performerVer": "2" });
-  assert.deepEqual(
-    sections.map((s) => s.performerVer),
-    [2, 2, 2, 2],
-  );
+  assert.equal(sections.length, 7);
+  assert.ok(sections.every((s) => s.performerVer === 2));
 });
 
 test("--env-override perf.driverVer gives the number type", async () => {
