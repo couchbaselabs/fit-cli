@@ -286,6 +286,16 @@
       jira: "CBD-6969",
       description: "The SDK reports a role's scope or collection of \"*\" (which the server returns for roles that apply to all scopes or collections) as \"*\", rather than resetting it to not present as SDK-RFC 54 requires. Only declare this if the SDK deviates from the RFC.",
     },
+    SDK_CONVERSATIONAL_QUERY: {
+      number: 53,
+      jira: "",
+      description: "The SDK supports Conversational Query (SDK-RFC 86). This is everything under sdk.cluster.conversational_query, including SDK_CHAT_CURRENTLY_UNAVAILABLE_EXCEPTION.",
+    },
+    SDK_COUCHBASE2_WAIT_UNTIL_READY_HEALTH_CHECK: {
+      number: 54,
+      jira: "",
+      description: "The SDK implements WaitUntilReady using the health check gRPC service, as specified in SDK-RFC 77.",
+    },
     SDK_SUBDOC_INCREASED_MAX_PATHS: {
       number: 55,
       jira: "",
@@ -295,6 +305,11 @@
       number: 56,
       jira: "",
       description: "The SDK keeps cached collection IDs separate for each incarnation of a bucket, so after a bucket is dropped and recreated with the same name, KV operations don't use collection IDs from the old bucket.",
+    },
+    SDK_COUCHBASE2_LAST_ERROR: {
+      number: 57,
+      jira: "",
+      description: "When a couchbase2 operation fails after retrying, the SDK includes the error that caused the last retry in a \"lastException\" or \"lastError\" field of the error context, as specified in SDK-RFC 77. The driver has the SDK-specific name of this field, so a new SDK declaring this also needs to add its field name there.",
     }
   },
   transactions: {
